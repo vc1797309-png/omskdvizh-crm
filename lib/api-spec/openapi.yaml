@@ -1,0 +1,1483 @@
+openapi: 3.1.0
+info:
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: omskdvizh
+    description: OmskDvizh studio CRM
+  - name: telegram
+    description: Telegram Bot API webhook
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags:
+        - health
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /omskdvizh/config:
+    get:
+      operationId: getOsmkdvizhConfig
+      tags:
+        - omskdvizh
+      summary: Get OmskDvizh runtime capabilities
+      responses:
+        "200":
+          description: Database and authentication configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhConfig"
+  /omskdvizh/auth/session:
+    get:
+      operationId: getOsmkdvizhSession
+      tags:
+        - omskdvizh
+      summary: Check staff session
+      responses:
+        "200":
+          description: Current staff session status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhSession"
+  /omskdvizh/auth/login:
+    post:
+      operationId: loginOsmkdvizhStaff
+      tags:
+        - omskdvizh
+      summary: Start staff session with the configured password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OsmkdvizhLoginInput"
+      responses:
+        "200":
+          description: Staff session started
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhSession"
+        "400":
+          description: Invalid login request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Password rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Too many login attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Required authentication secret is not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/auth/logout:
+    post:
+      operationId: logoutOsmkdvizhStaff
+      tags:
+        - omskdvizh
+      summary: End staff session
+      responses:
+        "204":
+          description: Session ended
+  /omskdvizh/state:
+    get:
+      operationId: getOsmkdvizhState
+      tags:
+        - omskdvizh
+      summary: Get the studio state for authenticated staff
+      responses:
+        "200":
+          description: Members, schedule, memberships, bookings and sales
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhState"
+        "401":
+          description: Staff login required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/classes/book:
+    post:
+      operationId: bookOsmkdvizhClass
+      tags:
+        - omskdvizh
+      summary: Book a class or join its waitlist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OsmkdvizhBookingInput"
+      responses:
+        "200":
+          description: Booking accepted or existing booking returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhBookingResult"
+        "400":
+          description: Invalid booking request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Staff login required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Class or member not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: No active membership with available visits
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/bookings/{bookingId}/cancel:
+    post:
+      operationId: cancelOsmkdvizhBooking
+      tags:
+        - omskdvizh
+      summary: Cancel a booking and promote the first waitlisted member
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Booking cancelled and optional promotion returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhBookingResult"
+        "400":
+          description: Invalid booking ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Staff login required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Booking not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/classes/attendance:
+    post:
+      operationId: recordOsmkdvizhAttendance
+      tags:
+        - omskdvizh
+      summary: Mark a member as attended or absent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OsmkdvizhAttendanceInput"
+      responses:
+        "200":
+          description: Attendance updated idempotently
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhAttendanceResult"
+        "400":
+          description: Invalid attendance request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Staff login required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Class or member not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Membership has no visits or attendance is final
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/checkin/qr:
+    post:
+      operationId: checkinOsmkdvizhQr
+      tags:
+        - omskdvizh
+      summary: Validate a signed rotating QR pass and check in the member
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OsmkdvizhQrCheckinInput"
+      responses:
+        "200":
+          description: QR check-in result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhAttendanceResult"
+        "400":
+          description: Invalid QR pass
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Staff login required or QR pass expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Class or member not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Membership has no visits or attendance is final
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/members/{memberId}/qr:
+    get:
+      operationId: getOsmkdvizhMemberQr
+      tags:
+        - omskdvizh
+      summary: Create a short-lived signed QR pass for staff preview
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Signed rotating pass payload and expiry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhQrPass"
+        "401":
+          description: Staff login required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Member not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/memberships/sell:
+    post:
+      operationId: sellOsmkdvizhMembership
+      tags:
+        - omskdvizh
+      summary: Create or renew a member subscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OsmkdvizhSaleInput"
+      responses:
+        "201":
+          description: Member and subscription saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhMember"
+        "400":
+          description: Invalid subscription sale
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Staff login required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Phone number is already assigned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/memberships/{membershipId}/freeze:
+    post:
+      operationId: freezeOsmkdvizhMembership
+      tags:
+        - omskdvizh
+      summary: Freeze a subscription and extend its expiry
+      parameters:
+        - name: membershipId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OsmkdvizhFreezeInput"
+      responses:
+        "200":
+          description: Subscription frozen
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhMember"
+        "400":
+          description: Invalid freeze request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Staff login required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Membership not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Freeze limit exhausted or membership inactive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/auth/telegram:
+    post:
+      operationId: loginOsmkdvizhStudentTelegram
+      tags:
+        - omskdvizh
+      summary: Verify Telegram Mini App init data and start a student session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OsmkdvizhTelegramAuthInput"
+      responses:
+        "200":
+          description: Telegram identity verified
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhStudentSession"
+        "400":
+          description: Invalid or expired Telegram init data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Telegram login is not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/auth/vk:
+    post:
+      operationId: loginOsmkdvizhStudentVk
+      tags:
+        - omskdvizh
+      summary: Verify signed VK Mini App launch parameters
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OsmkdvizhVkAuthInput"
+      responses:
+        "200":
+          description: VK identity verified
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhStudentSession"
+        "400":
+          description: Invalid or expired VK launch parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: VK Mini App login is not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/student/session:
+    get:
+      operationId: getOsmkdvizhStudentSession
+      tags:
+        - omskdvizh
+      summary: Check the current student session
+      responses:
+        "200":
+          description: Session state without exposing another member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhStudentSession"
+  /omskdvizh/student/logout:
+    post:
+      operationId: logoutOsmkdvizhStudent
+      tags:
+        - omskdvizh
+      summary: End the current student session
+      responses:
+        "204":
+          description: Session ended
+  /omskdvizh/student/profile:
+    get:
+      operationId: getOsmkdvizhStudentProfile
+      tags:
+        - omskdvizh
+      summary: Get only the authenticated student's linked membership
+      responses:
+        "200":
+          description: Student profile, or verified but unlinked identity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhStudentProfile"
+        "401":
+          description: Student login required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/student/schedule:
+    get:
+      operationId: getOsmkdvizhStudentSchedule
+      tags:
+        - omskdvizh
+      summary: Get public class details and this student's own bookings
+      responses:
+        "200":
+          description: Schedule without other members' personal data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhStudentSchedule"
+        "401":
+          description: Student login required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/student/bookings:
+    post:
+      operationId: bookOsmkdvizhStudentClass
+      tags:
+        - omskdvizh
+      summary: Book as the authenticated student or join the waitlist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OsmkdvizhStudentBookingInput"
+      responses:
+        "200":
+          description: Student booking created or returned idempotently
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhStudentBookingResult"
+        "401":
+          description: Student login required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Membership does not allow this booking
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/student/bookings/{bookingId}/cancel:
+    post:
+      operationId: cancelOsmkdvizhStudentBooking
+      tags:
+        - omskdvizh
+      summary: Cancel only the authenticated student's booking
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Booking cancelled and waitlist promotion returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhStudentBookingResult"
+        "401":
+          description: Student login required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Booking not found for this student
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/student/freeze:
+    post:
+      operationId: requestOsmkdvizhStudentFreeze
+      tags:
+        - omskdvizh
+      summary: Submit a freeze request for the student's active membership
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OsmkdvizhStudentFreezeInput"
+      responses:
+        "201":
+          description: Freeze request queued for staff review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhStudentFreezeRequest"
+        "401":
+          description: Student login required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Membership cannot be frozen
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/student/trials:
+    post:
+      operationId: requestOsmkdvizhTrial
+      tags:
+        - omskdvizh
+      summary: Request a trial class from a verified Mini App identity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OsmkdvizhStudentTrialInput"
+      responses:
+        "201":
+          description: Trial request saved for staff follow-up
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhTrialRequest"
+        "401":
+          description: Verified Telegram or VK session required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/members/{memberId}/print-pass:
+    get:
+      operationId: getOsmkdvizhMemberPrintPass
+      tags:
+        - omskdvizh
+      summary: Create a signed printed QR pass limited to the current membership
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Membership-bound signed QR payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhPrintPass"
+        "401":
+          description: Staff login required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Active membership not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /telegram/webhook:
+    post:
+      operationId: handleOsmkdvizhTelegramWebhook
+      tags:
+        - telegram
+      summary: Process Telegram bot messages and admin callbacks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TelegramWebhookUpdate"
+      responses:
+        "200":
+          description: Update accepted or safely skipped when bot settings are absent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TelegramWebhookAck"
+        "401":
+          description: Telegram webhook secret did not match
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: The update could not be processed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    OsmkdvizhConfig:
+      type: object
+      required:
+        - databaseEnabled
+        - staffPasswordConfigured
+        - studentLoginAvailable
+        - telegramMiniAppAvailable
+        - vkMiniAppAvailable
+      properties:
+        databaseEnabled:
+          type: boolean
+        staffPasswordConfigured:
+          type: boolean
+        studentLoginAvailable:
+          type: boolean
+        telegramMiniAppAvailable:
+          type: boolean
+        vkMiniAppAvailable:
+          type: boolean
+    OsmkdvizhSession:
+      type: object
+      required:
+        - authenticated
+        - expiresAt
+      properties:
+        authenticated:
+          type: boolean
+        expiresAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+    OsmkdvizhLoginInput:
+      type: object
+      required:
+        - password
+      properties:
+        password:
+          type: string
+          minLength: 1
+          maxLength: 256
+    OsmkdvizhMember:
+      type: object
+      required:
+        - id
+        - name
+        - initials
+        - phone
+        - plan
+        - remaining
+        - total
+        - expires
+        - branch
+        - membershipId
+        - freezeDaysLeft
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        initials:
+          type: string
+        phone:
+          type: string
+        plan:
+          type: string
+        remaining:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 1
+        expires:
+          type: string
+          format: date
+        branch:
+          type: string
+        membershipId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        freezeDaysLeft:
+          type: integer
+          minimum: 0
+    OsmkdvizhClass:
+      type: object
+      required:
+        - id
+        - title
+        - type
+        - day
+        - time
+        - duration
+        - branch
+        - room
+        - trainer
+        - trainerBaseRate
+        - trainerPerStudentBonus
+        - capacity
+        - level
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        type:
+          type: string
+        day:
+          type: string
+          format: date
+        time:
+          type: string
+        duration:
+          type: integer
+          minimum: 1
+        branch:
+          type: string
+        room:
+          type: string
+        trainer:
+          type: string
+        trainerBaseRate:
+          type: integer
+          minimum: 0
+        trainerPerStudentBonus:
+          type: integer
+          minimum: 0
+        capacity:
+          type: integer
+          minimum: 1
+        level:
+          type: string
+    OsmkdvizhBooking:
+      type: object
+      required:
+        - id
+        - classId
+        - memberId
+        - status
+        - created
+      properties:
+        id:
+          type: string
+          format: uuid
+        classId:
+          type: string
+          format: uuid
+        memberId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - booked
+            - waitlist
+            - attended
+            - no_show
+            - cancelled
+        created:
+          type: integer
+    OsmkdvizhAttendance:
+      type: object
+      required:
+        - id
+        - classId
+        - memberId
+        - status
+        - deducted
+      properties:
+        id:
+          type: string
+          format: uuid
+        classId:
+          type: string
+          format: uuid
+        memberId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - pending
+            - attended
+            - no-show
+        deducted:
+          type: boolean
+    OsmkdvizhSale:
+      type: object
+      required:
+        - id
+        - memberId
+        - plan
+        - price
+        - date
+        - direction
+        - paymentStatus
+      properties:
+        id:
+          type: string
+          format: uuid
+        memberId:
+          type: string
+          format: uuid
+        plan:
+          type: string
+        price:
+          type: integer
+          minimum: 0
+        date:
+          type: string
+          format: date
+        direction:
+          type: string
+        paymentStatus:
+          type: string
+          enum:
+            - pending
+            - confirmed
+            - rejected
+    OsmkdvizhFreezeRequest:
+      type: object
+      required:
+        - id
+        - memberId
+        - days
+        - date
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        memberId:
+          type: string
+          format: uuid
+        days:
+          type: integer
+          minimum: 1
+        date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+            - pending
+            - approved
+            - rejected
+    OsmkdvizhTelegramAuthInput:
+      type: object
+      required:
+        - initData
+      properties:
+        initData:
+          type: string
+          minLength: 20
+          maxLength: 4096
+    OsmkdvizhVkAuthInput:
+      type: object
+      required:
+        - launchParams
+      properties:
+        launchParams:
+          type: string
+          minLength: 10
+          maxLength: 8192
+    OsmkdvizhStudentSession:
+      type: object
+      required:
+        - authenticated
+        - linked
+        - displayName
+        - username
+        - provider
+        - expiresAt
+      properties:
+        authenticated:
+          type: boolean
+        linked:
+          type: boolean
+        displayName:
+          type: string
+          maxLength: 160
+        username:
+          type:
+            - string
+            - "null"
+          maxLength: 64
+        provider:
+          type:
+            - string
+            - "null"
+          enum:
+            - telegram
+            - vk
+            - null
+        expiresAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+    OsmkdvizhStudentMember:
+      type: object
+      required:
+        - id
+        - name
+        - childName
+        - phone
+        - plan
+        - remaining
+        - total
+        - expires
+        - branch
+        - membershipId
+        - freezeDaysLeft
+        - paymentStatus
+        - membershipStatus
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        childName:
+          type:
+            - string
+            - "null"
+        phone:
+          type: string
+        plan:
+          type: string
+        remaining:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 1
+        expires:
+          type: string
+          format: date
+        branch:
+          type: string
+        membershipId:
+          type: string
+          format: uuid
+        freezeDaysLeft:
+          type: integer
+          minimum: 0
+        paymentStatus:
+          type: string
+          enum:
+            - pending
+            - confirmed
+            - rejected
+        membershipStatus:
+          type: string
+          enum:
+            - active
+            - frozen
+            - expired
+    OsmkdvizhStudentProfile:
+      type: object
+      required:
+        - linked
+        - displayName
+        - username
+        - member
+      properties:
+        linked:
+          type: boolean
+        displayName:
+          type: string
+          maxLength: 160
+        username:
+          type:
+            - string
+            - "null"
+          maxLength: 64
+        member:
+          oneOf:
+            - $ref: "#/components/schemas/OsmkdvizhStudentMember"
+            - type: "null"
+    OsmkdvizhPublicClass:
+      type: object
+      required:
+        - id
+        - title
+        - type
+        - day
+        - time
+        - duration
+        - branch
+        - room
+        - trainer
+        - capacity
+        - availableSeats
+        - waitlistCount
+        - myBooking
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        type:
+          type: string
+        day:
+          type: string
+          format: date
+        time:
+          type: string
+        duration:
+          type: integer
+          minimum: 1
+        branch:
+          type: string
+        room:
+          type: string
+        trainer:
+          type: string
+        capacity:
+          type: integer
+          minimum: 1
+        availableSeats:
+          type: integer
+          minimum: 0
+        waitlistCount:
+          type: integer
+          minimum: 0
+        myBooking:
+          oneOf:
+            - $ref: "#/components/schemas/OsmkdvizhBooking"
+            - type: "null"
+    OsmkdvizhStudentSchedule:
+      type: object
+      required:
+        - classes
+      properties:
+        classes:
+          type: array
+          items:
+            $ref: "#/components/schemas/OsmkdvizhPublicClass"
+    OsmkdvizhStudentBookingInput:
+      type: object
+      required:
+        - classId
+      properties:
+        classId:
+          type: string
+          format: uuid
+    OsmkdvizhStudentBookingResult:
+      type: object
+      required:
+        - booking
+        - promotedMemberId
+        - replayed
+      properties:
+        booking:
+          $ref: "#/components/schemas/OsmkdvizhBooking"
+        promotedMemberId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        replayed:
+          type: boolean
+    OsmkdvizhStudentFreezeInput:
+      type: object
+      required:
+        - days
+      properties:
+        days:
+          type: integer
+          minimum: 1
+          maximum: 14
+    OsmkdvizhStudentFreezeRequest:
+      type: object
+      required:
+        - id
+        - days
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        days:
+          type: integer
+          minimum: 1
+          maximum: 14
+        status:
+          type: string
+          enum:
+            - pending
+            - approved
+            - rejected
+    OsmkdvizhStudentTrialInput:
+      type: object
+      required:
+        - classId
+      properties:
+        classId:
+          type: string
+          format: uuid
+        phone:
+          type: string
+          minLength: 7
+          maxLength: 40
+    OsmkdvizhTrialRequest:
+      type: object
+      required:
+        - id
+        - classId
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        classId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - pending
+            - contacted
+            - closed
+    OsmkdvizhPrintPass:
+      type: object
+      required:
+        - payload
+        - expiresAt
+      properties:
+        payload:
+          type: string
+          minLength: 20
+          maxLength: 500
+        expiresAt:
+          type: string
+          format: date-time
+    TelegramWebhookUpdate:
+      type: object
+      additionalProperties: true
+    TelegramWebhookAck:
+      type: object
+      required:
+        - ok
+      properties:
+        ok:
+          type: boolean
+    OsmkdvizhState:
+      type: object
+      required:
+        - members
+        - classes
+        - bookings
+        - attendance
+        - sales
+        - freezeRequests
+      properties:
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/OsmkdvizhMember"
+        classes:
+          type: array
+          items:
+            $ref: "#/components/schemas/OsmkdvizhClass"
+        bookings:
+          type: array
+          items:
+            $ref: "#/components/schemas/OsmkdvizhBooking"
+        attendance:
+          type: array
+          items:
+            $ref: "#/components/schemas/OsmkdvizhAttendance"
+        sales:
+          type: array
+          items:
+            $ref: "#/components/schemas/OsmkdvizhSale"
+        freezeRequests:
+          type: array
+          items:
+            $ref: "#/components/schemas/OsmkdvizhFreezeRequest"
+    OsmkdvizhBookingInput:
+      type: object
+      required:
+        - classId
+        - memberId
+      properties:
+        classId:
+          type: string
+          format: uuid
+        memberId:
+          type: string
+          format: uuid
+    OsmkdvizhBookingResult:
+      type: object
+      required:
+        - booking
+        - promotedMemberId
+        - replayed
+      properties:
+        booking:
+          $ref: "#/components/schemas/OsmkdvizhBooking"
+        promotedMemberId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        replayed:
+          type: boolean
+    OsmkdvizhAttendanceInput:
+      type: object
+      required:
+        - classId
+        - memberId
+        - status
+      properties:
+        classId:
+          type: string
+          format: uuid
+        memberId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - attended
+            - no_show
+    OsmkdvizhAttendanceResult:
+      type: object
+      required:
+        - classId
+        - memberId
+        - status
+        - remaining
+        - replayed
+      properties:
+        classId:
+          type: string
+          format: uuid
+        memberId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - attended
+            - no_show
+        remaining:
+          type: integer
+          minimum: 0
+        replayed:
+          type: boolean
+    OsmkdvizhQrCheckinInput:
+      type: object
+      required:
+        - classId
+        - payload
+      properties:
+        classId:
+          type: string
+          format: uuid
+        payload:
+          type: string
+          minLength: 20
+          maxLength: 500
+    OsmkdvizhQrPass:
+      type: object
+      required:
+        - payload
+        - expiresAt
+      properties:
+        payload:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+    OsmkdvizhSaleInput:
+      type: object
+      required:
+        - name
+        - phone
+        - plan
+        - totalClasses
+        - pricePaid
+        - validDays
+        - branch
+        - direction
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        phone:
+          type: string
+          minLength: 7
+          maxLength: 40
+        plan:
+          type: string
+          minLength: 1
+          maxLength: 100
+        totalClasses:
+          type: integer
+          minimum: 1
+          maximum: 365
+        pricePaid:
+          type: integer
+          minimum: 0
+          maximum: 10000000
+        validDays:
+          type: integer
+          minimum: 1
+          maximum: 365
+        branch:
+          type: string
+          minLength: 1
+          maxLength: 160
+        direction:
+          type: string
+          minLength: 1
+          maxLength: 80
+    OsmkdvizhFreezeInput:
+      type: object
+      required:
+        - days
+      properties:
+        days:
+          type: integer
+          minimum: 1
+          maximum: 30
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string

@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/omskdvizh/"
+title = "ОмскДвиж · Студия и CRM"
+description = "Демо-приложение для фитнес-студий, школ танцев и спортивных секций Омска: расписание, абонементы, QR-пропуск и кабинеты ученика, тренера, администратора и владельца."
+version = "1.0.0"
+id = "artifacts/omskdvizh-crm"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/omskdvizh/" ]
+localPort = 21718
+
+[services.development]
+run = "pnpm --filter @workspace/omskdvizh-crm run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/omskdvizh-crm", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/omskdvizh-crm/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "21718"
+BASE_PATH = "/omskdvizh/"

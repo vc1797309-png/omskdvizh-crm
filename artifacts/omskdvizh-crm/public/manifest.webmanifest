@@ -1,0 +1,20 @@
+{
+  "id": "./student",
+  "name": "ОмскДвиж · студия движения",
+  "short_name": "ОмскДвиж",
+  "description": "Личный кабинет и CRM студии ОмскДвиж",
+  "lang": "ru-RU",
+  "start_url": "./student",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f7f2",
+  "theme_color": "#252652",
+  "icons": [
+    {
+      "src": "./pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

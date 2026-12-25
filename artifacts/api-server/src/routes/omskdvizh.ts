@@ -5,6 +5,15 @@ import {
   CancelOsmkdvizhBookingResponse,
   CheckinOsmkdvizhQrBody,
   CheckinOsmkdvizhQrResponse,
+  DecideOsmkdvizhFreezeRequestBody,
+  DecideOsmkdvizhFreezeRequestParams,
+  DecideOsmkdvizhFreezeRequestResponse,
+  DecideOsmkdvizhMembershipPaymentBody,
+  DecideOsmkdvizhMembershipPaymentParams,
+  DecideOsmkdvizhMembershipPaymentResponse,
+  DecideOsmkdvizhTrialRequestBody,
+  DecideOsmkdvizhTrialRequestParams,
+  DecideOsmkdvizhTrialRequestResponse,
   FreezeOsmkdvizhMembershipBody,
   FreezeOsmkdvizhMembershipParams,
   FreezeOsmkdvizhMembershipResponse,
@@ -49,6 +58,11 @@ import {
   telegramLoginConfigured,
   vkMiniAppConfigured,
 } from "../lib/omskdvizh-student-auth";
+import {
+  decideFreezeRequest,
+  setMembershipPaymentStatus,
+  setTrialRequestStatus,
+} from "../lib/omskdvizh-student-service";
 import {
   sendAdminBestEffort,
   sendLowBalanceNotice,
@@ -354,6 +368,137 @@ router.post("/omskdvizh/memberships/sell", async (req, res): Promise<void> => {
     handleError(req, res, error);
   }
 });
+
+router.post(
+  "/omskdvizh/memberships/:membershipId/payment",
+  async (req, res): Promise<void> => {
+    const params = DecideOsmkdvizhMembershipPaymentParams.safeParse(req.params);
+    const body = DecideOsmkdvizhMembershipPaymentBody.safeParse(req.body);
+    if (!params.success || !body.success) {
+      if (!params.success) {
+        logValidationFailure(
+          req,
+          "Invalid OmskDvizh membership payment ID",
+          params.error.issues,
+        );
+      }
+      if (!body.success) {
+        logValidationFailure(
+          req,
+          "Invalid OmskDvizh membership payment decision",
+          body.error.issues,
+        );
+      }
+      res.status(400).json({ error: "Проверьте решение по оплате." });
+      return;
+    }
+    try {
+      const result = await setMembershipPaymentStatus(
+        params.data.membershipId,
+        body.data.status,
+      );
+      if (!result.memberId || !result.status) {
+        res.status(404).json({ error: "Абонемент не найден." });
+        return;
+      }
+      res.json(
+        DecideOsmkdvizhMembershipPaymentResponse.parse({
+          id: params.data.membershipId,
+          status: result.status,
+          changed: result.changed,
+        }),
+      );
+    } catch (error) {
+      handleError(req, res, error);
+    }
+  },
+);
+
+router.post(
+  "/omskdvizh/freeze-requests/:requestId/decision",
+  async (req, res): Promise<void> => {
+    const params = DecideOsmkdvizhFreezeRequestParams.safeParse(req.params);
+    const body = DecideOsmkdvizhFreezeRequestBody.safeParse(req.body);
+    if (!params.success || !body.success) {
+      if (!params.success) {
+        logValidationFailure(
+          req,
+          "Invalid OmskDvizh freeze request ID",
+          params.error.issues,
+        );
+      }
+      if (!body.success) {
+        logValidationFailure(
+          req,
+          "Invalid OmskDvizh freeze decision",
+          body.error.issues,
+        );
+      }
+      res.status(400).json({ error: "Проверьте решение по заморозке." });
+      return;
+    }
+    try {
+      const result = await decideFreezeRequest(
+        params.data.requestId,
+        body.data.status,
+      );
+      if (!result.memberId || !result.status) {
+        res.status(404).json({ error: "Запрос на заморозку не найден." });
+        return;
+      }
+      res.json(
+        DecideOsmkdvizhFreezeRequestResponse.parse({
+          id: params.data.requestId,
+          status: result.status,
+          changed: result.changed,
+        }),
+      );
+    } catch (error) {
+      handleError(req, res, error);
+    }
+  },
+);
+
+router.post(
+  "/omskdvizh/trial-requests/:requestId/decision",
+  async (req, res): Promise<void> => {
+    const params = DecideOsmkdvizhTrialRequestParams.safeParse(req.params);
+    const body = DecideOsmkdvizhTrialRequestBody.safeParse(req.body);
+    if (!params.success || !body.success) {
+      if (!params.success) {
+        logValidationFailure(
+          req,
+          "Invalid OmskDvizh trial request ID",
+          params.error.issues,
+        );
+      }
+      if (!body.success) {
+        logValidationFailure(
+          req,
+          "Invalid OmskDvizh trial decision",
+          body.error.issues,
+        );
+      }
+      res.status(400).json({ error: "Проверьте решение по заявке." });
+      return;
+    }
+    try {
+      const result = await setTrialRequestStatus(
+        params.data.requestId,
+        body.data.status,
+      );
+      res.json(
+        DecideOsmkdvizhTrialRequestResponse.parse({
+          id: result.id,
+          status: result.status,
+          changed: result.changed,
+        }),
+      );
+    } catch (error) {
+      handleError(req, res, error);
+    }
+  },
+);
 
 router.post(
   "/omskdvizh/memberships/:membershipId/freeze",

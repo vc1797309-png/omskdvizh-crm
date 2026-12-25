@@ -4,12 +4,14 @@ import { Link } from 'wouter';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   getGetOsmkdvizhStudentProfileQueryKey,
+  getGetOsmkdvizhStudentQrQueryKey,
   getGetOsmkdvizhStudentScheduleQueryKey,
   getGetOsmkdvizhStudentSessionQueryKey,
   useBookOsmkdvizhStudentClass,
   useCancelOsmkdvizhStudentBooking,
   useGetOsmkdvizhConfig,
   useGetOsmkdvizhStudentProfile,
+  useGetOsmkdvizhStudentQr,
   useGetOsmkdvizhStudentSchedule,
   useGetOsmkdvizhStudentSession,
   useLoginOsmkdvizhStudentTelegram,
@@ -33,8 +35,9 @@ declare global {
 
 const sessionKey = getGetOsmkdvizhStudentSessionQueryKey();
 const profileKey = getGetOsmkdvizhStudentProfileQueryKey();
+const qrKey = getGetOsmkdvizhStudentQrQueryKey();
 const scheduleKey = getGetOsmkdvizhStudentScheduleQueryKey();
-const dateLabel = (value: string) => new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${value}T12:00:00`));
+const dateLabel = (value: string) => new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${value.slice(0, 10)}T12:00:00Z`));
 const errorLabel = (error: unknown) => {
   if (error && typeof error === 'object' && 'data' in error) {
     const data = (error as { data?: { error?: unknown } }).data;
@@ -61,7 +64,20 @@ export function StudentPortal() {
     query: { enabled: isAuthenticated, queryKey: profileKey, retry: false },
   });
   const schedule = useGetOsmkdvizhStudentSchedule({
-    query: { enabled: isAuthenticated, queryKey: scheduleKey, retry: false },
+    query: { enabled: Boolean(config.data?.databaseEnabled), queryKey: scheduleKey, retry: false },
+  });
+  const profileMatchesIdentity = Boolean(
+    profile.data &&
+      profile.data.displayName === session.data?.displayName &&
+      profile.data.username === session.data?.username,
+  );
+  const studentQr = useGetOsmkdvizhStudentQr({
+    query: {
+      enabled: isAuthenticated && profileMatchesIdentity && Boolean(profile.data?.linked),
+      queryKey: qrKey,
+      retry: false,
+      refetchInterval: 15_000,
+    },
   });
   const telegramLogin = useLoginOsmkdvizhStudentTelegram();
   const vkLogin = useLoginOsmkdvizhStudentVk();
@@ -72,6 +88,9 @@ export function StudentPortal() {
   const trial = useRequestOsmkdvizhTrial();
   const [phone, setPhone] = useState('');
   const [freezeDays, setFreezeDays] = useState('7');
+  const [branchFilter, setBranchFilter] = useState('Все филиалы');
+  const [directionFilter, setDirectionFilter] = useState('Все направления');
+  const [trainerFilter, setTrainerFilter] = useState('Все тренеры');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [showTrial, setShowTrial] = useState<string | null>(null);
@@ -103,6 +122,7 @@ export function StudentPortal() {
         onSuccess: (result) => {
           client.setQueryData(sessionKey, result);
           void client.invalidateQueries({ queryKey: profileKey });
+          void client.invalidateQueries({ queryKey: qrKey });
           void client.invalidateQueries({ queryKey: scheduleKey });
           setError('');
         },
@@ -114,6 +134,7 @@ export function StudentPortal() {
         onSuccess: (result) => {
           client.setQueryData(sessionKey, result);
           void client.invalidateQueries({ queryKey: profileKey });
+          void client.invalidateQueries({ queryKey: qrKey });
           void client.invalidateQueries({ queryKey: scheduleKey });
           setError('');
         },
@@ -125,6 +146,7 @@ export function StudentPortal() {
   useEffect(() => {
     if (previousIdentity.current && previousIdentity.current !== identityFingerprint) {
       client.removeQueries({ queryKey: profileKey });
+      client.removeQueries({ queryKey: qrKey });
       client.removeQueries({ queryKey: scheduleKey });
       setLastFreeze(null);
       setTrialSent(null);
@@ -136,6 +158,7 @@ export function StudentPortal() {
     previousIdentity.current = identityFingerprint;
     if (!identityFingerprint) {
       client.removeQueries({ queryKey: profileKey });
+      client.removeQueries({ queryKey: qrKey });
       client.removeQueries({ queryKey: scheduleKey });
     }
   }, [client, identityFingerprint]);
@@ -149,16 +172,22 @@ export function StudentPortal() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showTrial]);
 
-  const publicClasses = useMemo(() => (schedule.data?.classes ?? []).slice().sort((a, b) => `${a.day}${a.time}`.localeCompare(`${b.day}${b.time}`)), [schedule.data?.classes]);
+  const allPublicClasses = useMemo(() => (schedule.data?.classes ?? []).slice().sort((a, b) => `${a.day}${a.time}`.localeCompare(`${b.day}${b.time}`)), [schedule.data?.classes]);
+  const publicClasses = useMemo(() => allPublicClasses
+    .filter((item) => branchFilter === 'Все филиалы' || item.branch === branchFilter)
+    .filter((item) => directionFilter === 'Все направления' || item.type === directionFilter)
+    .filter((item) => trainerFilter === 'Все тренеры' || item.trainer === trainerFilter), [allPublicClasses, branchFilter, directionFilter, trainerFilter]);
   const refreshStudent = () => {
     void client.invalidateQueries({ queryKey: sessionKey });
     void client.invalidateQueries({ queryKey: profileKey });
+    void client.invalidateQueries({ queryKey: qrKey });
     void client.invalidateQueries({ queryKey: scheduleKey });
   };
   const handleLogout = () => logout.mutate(undefined, {
     onSuccess: () => {
       client.setQueryData(sessionKey, { authenticated: false, linked: false, displayName: '', username: null, provider: null, expiresAt: null });
       client.removeQueries({ queryKey: profileKey });
+      client.removeQueries({ queryKey: qrKey });
       client.removeQueries({ queryKey: scheduleKey });
       attempted.current = '';
       setLastFreeze(null);
@@ -208,7 +237,6 @@ export function StudentPortal() {
   if (session.isError && !session.data && config.data?.databaseEnabled) return <main className="student-page"><div className="student-top"><Brand /><Link href="/" className="student-staff-link">Для команды <ArrowRight size={14} /></Link></div><section className="student-panel portal-feedback"><div className="student-iconbox"><ShieldCheck /></div><h1>Не удалось проверить вход</h1><p>{errorLabel(session.error)}</p><button className="student-button primary" onClick={() => void session.refetch()}>Повторить проверку</button></section></main>;
 
   const authenticated = isAuthenticated;
-  const profileMatchesIdentity = Boolean(profile.data && profile.data.displayName === session.data?.displayName && profile.data.username === session.data?.username);
   const linked = Boolean(profileMatchesIdentity && profile.data?.linked && profile.data.member);
   const member = linked ? profile.data?.member : null;
   const sessionName = profile.data?.displayName || session.data?.displayName || 'Ученик';
@@ -251,16 +279,25 @@ export function StudentPortal() {
     {error && <div className="student-alert error" role="alert"><span>{error}</span><button aria-label="Закрыть сообщение" onClick={() => setError('')}><X size={16} /></button></div>}
     {notice && <div className="student-alert success" role="status"><Check size={15} /><span>{notice}</span><button aria-label="Закрыть сообщение" onClick={() => setNotice('')}><X size={16} /></button></div>}
 
-    {!authenticated ? <section className="student-hero unauthenticated" data-testid="state-student-unauthenticated">
-      <div className="hero-copy">
-        <div className="student-eyebrow">ОмскДвиж · личный кабинет</div>
-        <h1>Ваше движение.<br /><span>Ваш кабинет.</span></h1>
-        <p>Откройте эту страницу из мини-приложения Telegram или ВКонтакте, чтобы увидеть расписание студии и свои записи.</p>
-        <div className="login-guidance"><ShieldCheck size={18} /><div><strong>Только проверенный вход</strong><span>Мы не просим пароль и не показываем данные других учеников.</span></div></div>
-      </div>
-      <div className="hero-mark" aria-hidden="true"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="mark-core"><Dumbbell size={45} strokeWidth={1.6} /></div><span className="mark-index">01 / MOVE</span></div>
-      <div className="public-preview"><span className="public-tag">Открыто для всех</span><h2>Студия рядом, движение внутри</h2><p>Танцы, фитнес, единоборства и бассейн — посмотрите расписание после входа.</p></div>
-    </section> : <section className="student-content">
+    {!authenticated ? <>
+      <section className="student-hero unauthenticated" data-testid="state-student-unauthenticated">
+        <div className="hero-copy">
+          <div className="student-eyebrow">ОмскДвиж · личный кабинет</div>
+          <h1>Ваше движение.<br /><span>Ваш кабинет.</span></h1>
+          <p>Расписание открыто для просмотра. Личные записи появятся после подтверждённого входа.</p>
+          <div className="login-guidance"><ShieldCheck size={18} /><div><strong>Только проверенный вход</strong><span>Мы не просим пароль и не показываем данные других учеников.</span></div></div>
+          {!telegramAvailable && !vkAvailable && <div className="student-inline-note">Вход через Telegram и VK не настроен; интеграции оставлены отключёнными.</div>}
+        </div>
+        <div className="hero-mark" aria-hidden="true"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="mark-core"><Dumbbell size={45} strokeWidth={1.6} /></div><span className="mark-index">01 / MOVE</span></div>
+        <div className="public-preview"><span className="public-tag">Открыто для всех</span><h2>Студия рядом, движение внутри</h2><p>Танцы, фитнес, единоборства и бассейн — выберите филиал, направление и тренера.</p></div>
+      </section>
+      <section className="student-panel schedule-panel public-schedule" aria-label="Публичное расписание">
+        <SectionTitle kicker="Расписание студии" title="Ближайшие занятия" icon={<CalendarDays size={17} />} />
+        <ScheduleFilters classes={allPublicClasses} branch={branchFilter} direction={directionFilter} trainer={trainerFilter} onBranch={setBranchFilter} onDirection={setDirectionFilter} onTrainer={setTrainerFilter} />
+        <ScheduleError query={schedule} />
+        {schedule.isLoading ? <PortalSkeleton /> : publicClasses.length ? <div className="student-class-list">{publicClasses.map((item) => <ClassCard key={item.id} item={item} linked={false} canTrial={false} busy={false} onBook={() => undefined} onCancel={() => undefined} />)}</div> : !schedule.isError && <EmptySchedule />}
+      </section>
+    </> : <section className="student-content">
       <div className="portal-heading">
         <div><div className="student-eyebrow">Кабинет ученика · {session.data?.provider === 'vk' ? 'ВКонтакте' : 'Telegram'}</div><h1 data-testid="text-student-session-name">Рады видеть, {sessionName.split(' ')[0]}</h1><p>Всё важное для ваших занятий — здесь.</p></div>
         <button className="student-button quiet logout" onClick={handleLogout} disabled={logout.isPending} data-testid="button-student-logout"><LogOut size={15} />{logout.isPending ? 'Выходим…' : 'Выйти'}</button>
@@ -270,8 +307,9 @@ export function StudentPortal() {
       {!profile.isLoading && !profile.isError && profileMatchesIdentity && !linked && <div className="unlinked-layout">
         <section className="student-panel unlinked-card"><div className="student-iconbox"><UserRound /></div><span className="status-label">Вход подтверждён</span><h2>Найдём ваш профиль</h2><p>Аккаунт подтверждён{session.data?.username ? ` как @${session.data.username}` : ''}, но пока не связан с карточкой ученика. Покажем только публичные занятия и поможем запросить пробное.</p><div className="privacy-line"><ShieldCheck size={16} />Связать профиль поможет администратор студии.</div><button className="student-button quiet" onClick={handleLogout} disabled={logout.isPending}><LogOut size={15} />Выйти</button></section>
         <section className="student-panel schedule-panel"><SectionTitle kicker="Выберите направление" title="Ближайшие занятия" icon={<CalendarDays size={17} />} />
+          <ScheduleFilters classes={allPublicClasses} branch={branchFilter} direction={directionFilter} trainer={trainerFilter} onBranch={setBranchFilter} onDirection={setDirectionFilter} onTrainer={setTrainerFilter} />
           <ScheduleError query={schedule} />
-          {schedule.isLoading ? <PortalSkeleton /> : publicClasses.length ? <div className="student-class-list">{publicClasses.map((item) => <ClassCard key={item.id} item={item} linked={false} busy={trial.isPending} onBook={() => setShowTrial(item.id)} onCancel={() => undefined} />)}</div> : !schedule.isError && <EmptySchedule />}
+          {schedule.isLoading ? <PortalSkeleton /> : publicClasses.length ? <div className="student-class-list">{publicClasses.map((item) => <ClassCard key={item.id} item={item} linked={false} canTrial busy={trial.isPending} onBook={() => setShowTrial(item.id)} onCancel={() => undefined} />)}</div> : !schedule.isError && <EmptySchedule />}
           {trialSent && <div className="student-inline-note">Пробная заявка принята со статусом «{trialSent === 'pending' ? 'ожидает ответа' : trialSent}».</div>}
         </section>
       </div>}
@@ -288,8 +326,9 @@ export function StudentPortal() {
           </div>
           {lastFreeze && <div className="freeze-pending" data-testid="status-student-freeze-request"><Clock3 size={14} /><span>{lastFreeze.status === 'pending' ? `Запрос на ${lastFreeze.days} дн. ожидает подтверждения сотрудника.` : `Статус запроса на ${lastFreeze.days} дн.: ${lastFreeze.status}.`}</span></div>}
         </section>
-        <section className="student-panel qr-panel"><SectionTitle kicker="Для вашего профиля" title="Код абонемента" icon={<Ticket size={17} />} /><div className="member-qr" data-testid="qr-student-membership"><QRCodeSVG value={`OMSKDVIZH-MEMBER:${member.membershipId}`} size={154} level="M" includeMargin fgColor="#252652" /></div><div className="qr-member-name" data-testid="text-student-membership-id">{member.membershipId}</div><p>Это идентификатор абонемента, а не QR-код отметки посещения.</p></section>
+        <section className="student-panel qr-panel"><SectionTitle kicker="Для вашего профиля" title="Код абонемента" icon={<Ticket size={17} />} /><div className="member-qr" data-testid="qr-student-membership">{studentQr.data?.payload ? <QRCodeSVG value={studentQr.data.payload} size={154} level="M" includeMargin fgColor="#252652" /> : <span className="qr-status">{studentQr.isError ? errorLabel(studentQr.error) : 'Обновляем подписанный QR…'}</span>}</div><div className="qr-member-name" data-testid="text-student-membership-id">{member.membershipId}</div><p>{studentQr.data?.expiresAt ? `Подписанный код обновляется автоматически; текущий действует до ${new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(studentQr.data.expiresAt))}.` : 'Для QR-пропуска нужен действующий оплаченный абонемент.'}</p></section>
         <section className="student-panel schedule-panel linked-schedule"><SectionTitle kicker="Ваш следующий шаг" title="Расписание занятий" icon={<CalendarDays size={17} />} /><ScheduleError query={schedule} />
+          <ScheduleFilters classes={allPublicClasses} branch={branchFilter} direction={directionFilter} trainer={trainerFilter} onBranch={setBranchFilter} onDirection={setDirectionFilter} onTrainer={setTrainerFilter} />
           {!memberCanBook && <div className="student-inline-note">Для новой записи нужен действующий абонемент с подтверждённой оплатой.</div>}
           {schedule.isLoading ? <PortalSkeleton /> : publicClasses.length ? <div className="student-class-list">{publicClasses.map((item) => <ClassCard key={item.id} item={item} linked canBook={memberCanBook} onBook={() => doBook(item.id)} busy={book.isPending || cancel.isPending} onCancel={() => item.myBooking && doCancel(item.myBooking.id)} />)}</div> : !schedule.isError && <EmptySchedule />}
         </section>
@@ -316,13 +355,40 @@ function ScheduleError({ query }: { query: ReturnType<typeof useGetOsmkdvizhStud
   return <div className="student-query-error" role="alert"><span>{errorLabel(query.error)}</span><button className="student-button quiet" onClick={() => void query.refetch()}>Повторить</button></div>;
 }
 
-function ClassCard({ item, linked, canBook = true, busy, onBook, onCancel }: { item: OsmkdvizhPublicClass; linked: boolean; canBook?: boolean; busy: boolean; onBook: () => void; onCancel: () => void }) {
+function ScheduleFilters({
+  classes,
+  branch,
+  direction,
+  trainer,
+  onBranch,
+  onDirection,
+  onTrainer,
+}: {
+  classes: OsmkdvizhPublicClass[];
+  branch: string;
+  direction: string;
+  trainer: string;
+  onBranch: (value: string) => void;
+  onDirection: (value: string) => void;
+  onTrainer: (value: string) => void;
+}) {
+  const branches = Array.from(new Set(classes.map((item) => item.branch))).sort();
+  const directions = Array.from(new Set(classes.map((item) => item.type))).sort();
+  const trainers = Array.from(new Set(classes.map((item) => item.trainer))).sort();
+  return <div className="student-schedule-filters" aria-label="Фильтры расписания">
+    <label>Филиал<select aria-label="Фильтр филиала" value={branch} onChange={(event) => onBranch(event.target.value)}><option>Все филиалы</option>{branches.map((item) => <option key={item}>{item}</option>)}</select></label>
+    <label>Направление<select aria-label="Фильтр направления" value={direction} onChange={(event) => onDirection(event.target.value)}><option>Все направления</option>{directions.map((item) => <option key={item}>{item}</option>)}</select></label>
+    <label>Тренер<select aria-label="Фильтр тренера" value={trainer} onChange={(event) => onTrainer(event.target.value)}><option>Все тренеры</option>{trainers.map((item) => <option key={item}>{item}</option>)}</select></label>
+  </div>;
+}
+
+function ClassCard({ item, linked, canBook = true, canTrial = true, busy, onBook, onCancel }: { item: OsmkdvizhPublicClass; linked: boolean; canBook?: boolean; canTrial?: boolean; busy: boolean; onBook: () => void; onCancel: () => void }) {
   const booking = item.myBooking;
   const activeBooking = booking?.status === 'booked' || booking?.status === 'waitlist';
   return <article className="student-class" data-testid={`student-class-${item.id}`}>
     <div className="class-datebox"><strong>{item.time}</strong><span>{dateLabel(item.day)}</span></div>
     <div className="student-class-main"><div className="student-class-type">{item.type}</div><h3>{item.title}</h3><div className="student-class-details"><span><UserRound size={13} />{item.trainer}</span><span><MapPin size={13} />{item.branch}</span></div></div>
-    <div className="student-class-action">{activeBooking ? <><span className={`booking-state ${booking?.status === 'waitlist' ? 'waiting' : ''}`} data-testid={`status-student-booking-${item.id}`}>{booking?.status === 'waitlist' ? 'Лист ожидания' : 'Вы записаны'}</span>{linked && <button className="text-action" onClick={onCancel} disabled={busy} data-testid={`button-cancel-student-booking-${booking.id}`}>Отменить</button>}</> : linked ? canBook ? <><span className="available-seats">{item.availableSeats > 0 ? `Мест: ${item.availableSeats}` : `Очередь: ${item.waitlistCount}`}</span><button className="student-button compact primary" onClick={onBook} disabled={busy} data-testid={`button-book-student-class-${item.id}`}>{item.availableSeats > 0 ? 'Записаться' : 'В очередь'}</button></> : <span className="available-seats">Запись недоступна</span> : <button className="student-button compact primary" onClick={onBook} disabled={busy} data-testid={`button-trial-student-class-${item.id}`}>Пробное <ChevronRight size={14} /></button>}</div>
+    <div className="student-class-action">{activeBooking ? <><span className={`booking-state ${booking?.status === 'waitlist' ? 'waiting' : ''}`} data-testid={`status-student-booking-${item.id}`}>{booking?.status === 'waitlist' ? 'Лист ожидания' : 'Вы записаны'}</span>{linked && <button className="text-action" onClick={onCancel} disabled={busy} data-testid={`button-cancel-student-booking-${booking.id}`}>Отменить</button>}</> : linked ? canBook ? <><span className="available-seats">{item.availableSeats > 0 ? `Мест: ${item.availableSeats}` : `Очередь: ${item.waitlistCount}`}</span><button className="student-button compact primary" onClick={onBook} disabled={busy} data-testid={`button-book-student-class-${item.id}`}>{item.availableSeats > 0 ? 'Записаться' : 'В очередь'}</button></> : <span className="available-seats">Запись недоступна</span> : canTrial ? <button className="student-button compact primary" onClick={onBook} disabled={busy} data-testid={`button-trial-student-class-${item.id}`}>Пробное <ChevronRight size={14} /></button> : <span className="available-seats">Для заявки нужен вход</span>}</div>
   </article>;
 }
 

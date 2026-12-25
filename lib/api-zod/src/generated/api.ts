@@ -97,7 +97,9 @@ export const GetOsmkdvizhStateResponse = zod.object({
   "expires": zod.coerce.date(),
   "branch": zod.string(),
   "membershipId": zod.uuid().nullable(),
-  "freezeDaysLeft": zod.int().min(getOsmkdvizhStateResponseMembersItemFreezeDaysLeftMin)
+  "freezeDaysLeft": zod.int().min(getOsmkdvizhStateResponseMembersItemFreezeDaysLeftMin),
+  "lastVisitAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
 })),
   "classes": zod.array(zod.object({
   "id": zod.uuid(),
@@ -143,6 +145,17 @@ export const GetOsmkdvizhStateResponse = zod.object({
   "days": zod.int().min(getOsmkdvizhStateResponseFreezeRequestsItemDaysMin),
   "date": zod.coerce.date(),
   "status": zod.enum(['pending', 'approved', 'rejected'])
+})),
+  "trialRequests": zod.array(zod.object({
+  "id": zod.uuid(),
+  "classId": zod.uuid(),
+  "studentName": zod.string(),
+  "phone": zod.string().nullable(),
+  "classTitle": zod.string(),
+  "startsAt": zod.coerce.date(),
+  "requestedAt": zod.coerce.date(),
+  "provider": zod.enum(['telegram', 'vk']),
+  "status": zod.enum(['pending', 'contacted', 'closed'])
 }))
 })
 
@@ -308,7 +321,63 @@ export const SellOsmkdvizhMembershipResponse = zod.object({
   "expires": zod.coerce.date(),
   "branch": zod.string(),
   "membershipId": zod.uuid().nullable(),
-  "freezeDaysLeft": zod.int().min(sellOsmkdvizhMembershipResponseFreezeDaysLeftMin)
+  "freezeDaysLeft": zod.int().min(sellOsmkdvizhMembershipResponseFreezeDaysLeftMin),
+  "lastVisitAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Confirm or reject a pending membership payment
+ */
+export const DecideOsmkdvizhMembershipPaymentParams = zod.object({
+  "membershipId": zod.uuid()
+})
+
+export const DecideOsmkdvizhMembershipPaymentBody = zod.object({
+  "status": zod.enum(['confirmed', 'rejected'])
+})
+
+export const DecideOsmkdvizhMembershipPaymentResponse = zod.object({
+  "id": zod.uuid(),
+  "status": zod.enum(['pending', 'confirmed', 'rejected', 'approved', 'contacted', 'closed']),
+  "changed": zod.boolean()
+})
+
+
+/**
+ * @summary Approve or reject a student freeze request
+ */
+export const DecideOsmkdvizhFreezeRequestParams = zod.object({
+  "requestId": zod.uuid()
+})
+
+export const DecideOsmkdvizhFreezeRequestBody = zod.object({
+  "status": zod.enum(['approved', 'rejected'])
+})
+
+export const DecideOsmkdvizhFreezeRequestResponse = zod.object({
+  "id": zod.uuid(),
+  "status": zod.enum(['pending', 'confirmed', 'rejected', 'approved', 'contacted', 'closed']),
+  "changed": zod.boolean()
+})
+
+
+/**
+ * @summary Mark a trial request contacted or closed
+ */
+export const DecideOsmkdvizhTrialRequestParams = zod.object({
+  "requestId": zod.uuid()
+})
+
+export const DecideOsmkdvizhTrialRequestBody = zod.object({
+  "status": zod.enum(['contacted', 'closed'])
+})
+
+export const DecideOsmkdvizhTrialRequestResponse = zod.object({
+  "id": zod.uuid(),
+  "status": zod.enum(['pending', 'confirmed', 'rejected', 'approved', 'contacted', 'closed']),
+  "changed": zod.boolean()
 })
 
 
@@ -347,7 +416,9 @@ export const FreezeOsmkdvizhMembershipResponse = zod.object({
   "expires": zod.coerce.date(),
   "branch": zod.string(),
   "membershipId": zod.uuid().nullable(),
-  "freezeDaysLeft": zod.int().min(freezeOsmkdvizhMembershipResponseFreezeDaysLeftMin)
+  "freezeDaysLeft": zod.int().min(freezeOsmkdvizhMembershipResponseFreezeDaysLeftMin),
+  "lastVisitAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
 })
 
 
@@ -470,7 +541,16 @@ export const GetOsmkdvizhStudentProfileResponse = zod.object({
 
 
 /**
- * @summary Get public class details and this student's own bookings
+ * @summary Create a short-lived QR pass for the authenticated student's membership
+ */
+export const GetOsmkdvizhStudentQrResponse = zod.object({
+  "payload": zod.string(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Get public classes and, when signed in, this student's own bookings
  */
 export const getOsmkdvizhStudentScheduleResponseClassesItemDurationMin = 1;
 
@@ -616,6 +696,1168 @@ export const HandleOsmkdvizhTelegramWebhookBody = zod.record(zod.string(), zod.u
 
 export const HandleOsmkdvizhTelegramWebhookResponse = zod.object({
   "ok": zod.boolean()
+})
+
+
+/**
+ * @summary Get director stock and cost summary
+ */
+export const GetOwnerSummaryResponse = zod.object({
+  "inventory": zod.array(zod.object({
+  "kind": zod.enum(['saw_log', 'green_lumber', 'drying_in_progress', 'dry_lumber', 'packaging_lumber', 'byproduct', 'slab', 'pallet', 'pellet']),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantity": zod.number(),
+  "knownValueRub": zod.number().describe('Value only for batches with recorded costs'),
+  "unpricedQuantity": zod.number().describe('Quantity whose cost has not been recorded'),
+  "batchCount": zod.int(),
+  "pricedBatchCount": zod.int()
+})),
+  "production": zod.object({
+  "sawInputM3": zod.number(),
+  "boardOutputM3": zod.number(),
+  "packagingOutputM3": zod.number(),
+  "sawdustOutputTonnes": zod.number(),
+  "pelletInputTonnes": zod.number(),
+  "pelletOutputTonnes": zod.number(),
+  "pelletEquivalentM3": zod.number().describe('Pellet output converted to sawdust-equivalent cubic metres where the source coefficient is known'),
+  "palletInputM3": zod.number(),
+  "palletOutputPieces": zod.number(),
+  "boardSharePercent": zod.number().nullable(),
+  "packagingSharePercent": zod.number().nullable(),
+  "sawdustSharePercent": zod.number().nullable(),
+  "sawdustTonnesPerM3": zod.number().nullable(),
+  "pelletYieldPercent": zod.number().nullable()
+}),
+  "costs": zod.object({
+  "currentStockValueRub": zod.number().describe('Sum of current batch values with recorded costs'),
+  "activeBatchCount": zod.int(),
+  "pricedBatchCount": zod.int(),
+  "unpricedBatchCount": zod.int(),
+  "recordedMaterialsCostRub": zod.number(),
+  "recordedLaborCostRub": zod.number(),
+  "operationsMissingCostCount": zod.int().describe('Production operations with at least one unrecorded additional cost')
+}),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Find saved business customers by INN
+ */
+export const listBusinessCustomersQueryInnMin = 10;
+export const listBusinessCustomersQueryInnMax = 12;
+
+
+
+export const ListBusinessCustomersQueryParams = zod.object({
+  "inn": zod.coerce.string().min(listBusinessCustomersQueryInnMin).max(listBusinessCustomersQueryInnMax)
+})
+
+export const listBusinessCustomersResponseOneInnMin = 10;
+export const listBusinessCustomersResponseOneInnMax = 12;
+
+export const listBusinessCustomersResponseOneKppMax = 9;
+
+export const listBusinessCustomersResponseOneLegalNameMin = 1;
+export const listBusinessCustomersResponseOneLegalNameMax = 200;
+
+export const listBusinessCustomersResponseOneLegalAddressMax = 300;
+
+
+
+export const ListBusinessCustomersResponseItem = zod.object({
+  "inn": zod.string().min(listBusinessCustomersResponseOneInnMin).max(listBusinessCustomersResponseOneInnMax),
+  "kpp": zod.string().max(listBusinessCustomersResponseOneKppMax),
+  "legalName": zod.string().min(listBusinessCustomersResponseOneLegalNameMin).max(listBusinessCustomersResponseOneLegalNameMax),
+  "legalAddress": zod.string().max(listBusinessCustomersResponseOneLegalAddressMax)
+}).and(zod.object({
+  "id": zod.uuid(),
+  "kpp": zod.string(),
+  "legalAddress": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}))
+export const ListBusinessCustomersResponse = zod.array(ListBusinessCustomersResponseItem)
+
+
+/**
+ * @summary List saved B2B invoices
+ */
+export const listBusinessInvoicesQueryLimitDefault = 50;
+export const listBusinessInvoicesQueryLimitMin = 1;
+export const listBusinessInvoicesQueryLimitMax = 100;
+
+
+
+export const ListBusinessInvoicesQueryParams = zod.object({
+  "limit": zod.coerce.number().int().min(listBusinessInvoicesQueryLimitMin).max(listBusinessInvoicesQueryLimitMax).default(listBusinessInvoicesQueryLimitDefault)
+})
+
+export const listBusinessInvoicesResponseCustomerOneInnMin = 10;
+export const listBusinessInvoicesResponseCustomerOneInnMax = 12;
+
+export const listBusinessInvoicesResponseCustomerOneKppMax = 9;
+
+export const listBusinessInvoicesResponseCustomerOneLegalNameMin = 1;
+export const listBusinessInvoicesResponseCustomerOneLegalNameMax = 200;
+
+export const listBusinessInvoicesResponseCustomerOneLegalAddressMax = 300;
+
+export const listBusinessInvoicesResponseLinesItemOneDescriptionMin = 1;
+export const listBusinessInvoicesResponseLinesItemOneDescriptionMax = 300;
+
+export const listBusinessInvoicesResponseLinesItemOneUnitMin = 1;
+export const listBusinessInvoicesResponseLinesItemOneUnitMax = 20;
+
+export const listBusinessInvoicesResponseLinesItemOneQuantityExclusiveMin = 0;
+export const listBusinessInvoicesResponseLinesItemOneQuantityMax = 1000000;
+export const listBusinessInvoicesResponseLinesItemOneQuantityMultipleOf = 0.000001;
+
+export const listBusinessInvoicesResponseLinesItemOneUnitPriceRubMin = 0;
+export const listBusinessInvoicesResponseLinesItemOneUnitPriceRubMax = 1000000000;
+export const listBusinessInvoicesResponseLinesItemOneUnitPriceRubMultipleOf = 0.01;
+
+export const listBusinessInvoicesResponseLinesItemTwoLineTotalRubMin = 0;
+
+export const listBusinessInvoicesResponseSubtotalRubMin = 0;
+
+export const listBusinessInvoicesResponseVatAmountRubMin = 0;
+
+export const listBusinessInvoicesResponseTotalRubMin = 0;
+
+
+
+export const ListBusinessInvoicesResponseItem = zod.object({
+  "id": zod.uuid(),
+  "invoiceNumber": zod.string(),
+  "invoiceDate": zod.coerce.date(),
+  "dueDate": zod.coerce.date().nullable(),
+  "orderCode": zod.string().nullable(),
+  "customer": zod.object({
+  "inn": zod.string().min(listBusinessInvoicesResponseCustomerOneInnMin).max(listBusinessInvoicesResponseCustomerOneInnMax),
+  "kpp": zod.string().max(listBusinessInvoicesResponseCustomerOneKppMax),
+  "legalName": zod.string().min(listBusinessInvoicesResponseCustomerOneLegalNameMin).max(listBusinessInvoicesResponseCustomerOneLegalNameMax),
+  "legalAddress": zod.string().max(listBusinessInvoicesResponseCustomerOneLegalAddressMax)
+}).and(zod.object({
+  "id": zod.uuid(),
+  "kpp": zod.string(),
+  "legalAddress": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "lines": zod.array(zod.object({
+  "description": zod.string().min(listBusinessInvoicesResponseLinesItemOneDescriptionMin).max(listBusinessInvoicesResponseLinesItemOneDescriptionMax),
+  "unit": zod.string().min(listBusinessInvoicesResponseLinesItemOneUnitMin).max(listBusinessInvoicesResponseLinesItemOneUnitMax),
+  "quantity": zod.number().gt(listBusinessInvoicesResponseLinesItemOneQuantityExclusiveMin).max(listBusinessInvoicesResponseLinesItemOneQuantityMax).multipleOf(listBusinessInvoicesResponseLinesItemOneQuantityMultipleOf),
+  "unitPriceRub": zod.number().min(listBusinessInvoicesResponseLinesItemOneUnitPriceRubMin).max(listBusinessInvoicesResponseLinesItemOneUnitPriceRubMax).multipleOf(listBusinessInvoicesResponseLinesItemOneUnitPriceRubMultipleOf)
+}).and(zod.object({
+  "lineTotalRub": zod.number().min(listBusinessInvoicesResponseLinesItemTwoLineTotalRubMin)
+}))),
+  "subtotalRub": zod.number().min(listBusinessInvoicesResponseSubtotalRubMin),
+  "vatMode": zod.enum(['none', 'included', 'added']),
+  "vatRatePercent": zod.number().nullable(),
+  "vatAmountRub": zod.number().min(listBusinessInvoicesResponseVatAmountRubMin),
+  "totalRub": zod.number().min(listBusinessInvoicesResponseTotalRubMin),
+  "createdAt": zod.coerce.date()
+})
+export const ListBusinessInvoicesResponse = zod.array(ListBusinessInvoicesResponseItem)
+
+
+/**
+ * @summary Save a B2B invoice and its customer card
+ */
+export const createBusinessInvoiceBodyIdempotencyKeyMin = 8;
+export const createBusinessInvoiceBodyIdempotencyKeyMax = 100;
+
+export const createBusinessInvoiceBodyCustomerInnMin = 10;
+export const createBusinessInvoiceBodyCustomerInnMax = 12;
+
+export const createBusinessInvoiceBodyCustomerKppMax = 9;
+
+export const createBusinessInvoiceBodyCustomerLegalNameMin = 1;
+export const createBusinessInvoiceBodyCustomerLegalNameMax = 200;
+
+export const createBusinessInvoiceBodyCustomerLegalAddressMax = 300;
+
+export const createBusinessInvoiceBodyOrderCodeMax = 40;
+
+export const createBusinessInvoiceBodyLinesItemDescriptionMin = 1;
+export const createBusinessInvoiceBodyLinesItemDescriptionMax = 300;
+
+export const createBusinessInvoiceBodyLinesItemUnitMin = 1;
+export const createBusinessInvoiceBodyLinesItemUnitMax = 20;
+
+export const createBusinessInvoiceBodyLinesItemQuantityExclusiveMin = 0;
+export const createBusinessInvoiceBodyLinesItemQuantityMax = 1000000;
+export const createBusinessInvoiceBodyLinesItemQuantityMultipleOf = 0.000001;
+
+export const createBusinessInvoiceBodyLinesItemUnitPriceRubMin = 0;
+export const createBusinessInvoiceBodyLinesItemUnitPriceRubMax = 1000000000;
+export const createBusinessInvoiceBodyLinesItemUnitPriceRubMultipleOf = 0.01;
+
+export const createBusinessInvoiceBodyLinesMin = 1;
+export const createBusinessInvoiceBodyLinesMax = 50;
+
+export const createBusinessInvoiceBodyVatRatePercentExclusiveMin = 0;
+export const createBusinessInvoiceBodyVatRatePercentMax = 100;
+
+
+
+export const CreateBusinessInvoiceBody = zod.object({
+  "idempotencyKey": zod.string().min(createBusinessInvoiceBodyIdempotencyKeyMin).max(createBusinessInvoiceBodyIdempotencyKeyMax),
+  "customer": zod.object({
+  "inn": zod.string().min(createBusinessInvoiceBodyCustomerInnMin).max(createBusinessInvoiceBodyCustomerInnMax),
+  "kpp": zod.string().max(createBusinessInvoiceBodyCustomerKppMax).optional(),
+  "legalName": zod.string().min(createBusinessInvoiceBodyCustomerLegalNameMin).max(createBusinessInvoiceBodyCustomerLegalNameMax),
+  "legalAddress": zod.string().max(createBusinessInvoiceBodyCustomerLegalAddressMax).optional()
+}),
+  "invoiceDate": zod.coerce.date(),
+  "dueDate": zod.coerce.date().nullish(),
+  "orderCode": zod.string().max(createBusinessInvoiceBodyOrderCodeMax).nullish(),
+  "lines": zod.array(zod.object({
+  "description": zod.string().min(createBusinessInvoiceBodyLinesItemDescriptionMin).max(createBusinessInvoiceBodyLinesItemDescriptionMax),
+  "unit": zod.string().min(createBusinessInvoiceBodyLinesItemUnitMin).max(createBusinessInvoiceBodyLinesItemUnitMax),
+  "quantity": zod.number().gt(createBusinessInvoiceBodyLinesItemQuantityExclusiveMin).max(createBusinessInvoiceBodyLinesItemQuantityMax).multipleOf(createBusinessInvoiceBodyLinesItemQuantityMultipleOf),
+  "unitPriceRub": zod.number().min(createBusinessInvoiceBodyLinesItemUnitPriceRubMin).max(createBusinessInvoiceBodyLinesItemUnitPriceRubMax).multipleOf(createBusinessInvoiceBodyLinesItemUnitPriceRubMultipleOf)
+})).min(createBusinessInvoiceBodyLinesMin).max(createBusinessInvoiceBodyLinesMax),
+  "vatMode": zod.enum(['none', 'included', 'added']),
+  "vatRatePercent": zod.number().gt(createBusinessInvoiceBodyVatRatePercentExclusiveMin).max(createBusinessInvoiceBodyVatRatePercentMax).nullish()
+})
+
+export const createBusinessInvoiceResponseCustomerOneInnMin = 10;
+export const createBusinessInvoiceResponseCustomerOneInnMax = 12;
+
+export const createBusinessInvoiceResponseCustomerOneKppMax = 9;
+
+export const createBusinessInvoiceResponseCustomerOneLegalNameMin = 1;
+export const createBusinessInvoiceResponseCustomerOneLegalNameMax = 200;
+
+export const createBusinessInvoiceResponseCustomerOneLegalAddressMax = 300;
+
+export const createBusinessInvoiceResponseLinesItemOneDescriptionMin = 1;
+export const createBusinessInvoiceResponseLinesItemOneDescriptionMax = 300;
+
+export const createBusinessInvoiceResponseLinesItemOneUnitMin = 1;
+export const createBusinessInvoiceResponseLinesItemOneUnitMax = 20;
+
+export const createBusinessInvoiceResponseLinesItemOneQuantityExclusiveMin = 0;
+export const createBusinessInvoiceResponseLinesItemOneQuantityMax = 1000000;
+export const createBusinessInvoiceResponseLinesItemOneQuantityMultipleOf = 0.000001;
+
+export const createBusinessInvoiceResponseLinesItemOneUnitPriceRubMin = 0;
+export const createBusinessInvoiceResponseLinesItemOneUnitPriceRubMax = 1000000000;
+export const createBusinessInvoiceResponseLinesItemOneUnitPriceRubMultipleOf = 0.01;
+
+export const createBusinessInvoiceResponseLinesItemTwoLineTotalRubMin = 0;
+
+export const createBusinessInvoiceResponseSubtotalRubMin = 0;
+
+export const createBusinessInvoiceResponseVatAmountRubMin = 0;
+
+export const createBusinessInvoiceResponseTotalRubMin = 0;
+
+
+
+export const CreateBusinessInvoiceResponse = zod.object({
+  "id": zod.uuid(),
+  "invoiceNumber": zod.string(),
+  "invoiceDate": zod.coerce.date(),
+  "dueDate": zod.coerce.date().nullable(),
+  "orderCode": zod.string().nullable(),
+  "customer": zod.object({
+  "inn": zod.string().min(createBusinessInvoiceResponseCustomerOneInnMin).max(createBusinessInvoiceResponseCustomerOneInnMax),
+  "kpp": zod.string().max(createBusinessInvoiceResponseCustomerOneKppMax),
+  "legalName": zod.string().min(createBusinessInvoiceResponseCustomerOneLegalNameMin).max(createBusinessInvoiceResponseCustomerOneLegalNameMax),
+  "legalAddress": zod.string().max(createBusinessInvoiceResponseCustomerOneLegalAddressMax)
+}).and(zod.object({
+  "id": zod.uuid(),
+  "kpp": zod.string(),
+  "legalAddress": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "lines": zod.array(zod.object({
+  "description": zod.string().min(createBusinessInvoiceResponseLinesItemOneDescriptionMin).max(createBusinessInvoiceResponseLinesItemOneDescriptionMax),
+  "unit": zod.string().min(createBusinessInvoiceResponseLinesItemOneUnitMin).max(createBusinessInvoiceResponseLinesItemOneUnitMax),
+  "quantity": zod.number().gt(createBusinessInvoiceResponseLinesItemOneQuantityExclusiveMin).max(createBusinessInvoiceResponseLinesItemOneQuantityMax).multipleOf(createBusinessInvoiceResponseLinesItemOneQuantityMultipleOf),
+  "unitPriceRub": zod.number().min(createBusinessInvoiceResponseLinesItemOneUnitPriceRubMin).max(createBusinessInvoiceResponseLinesItemOneUnitPriceRubMax).multipleOf(createBusinessInvoiceResponseLinesItemOneUnitPriceRubMultipleOf)
+}).and(zod.object({
+  "lineTotalRub": zod.number().min(createBusinessInvoiceResponseLinesItemTwoLineTotalRubMin)
+}))),
+  "subtotalRub": zod.number().min(createBusinessInvoiceResponseSubtotalRubMin),
+  "vatMode": zod.enum(['none', 'included', 'added']),
+  "vatRatePercent": zod.number().nullable(),
+  "vatAmountRub": zod.number().min(createBusinessInvoiceResponseVatAmountRubMin),
+  "totalRub": zod.number().min(createBusinessInvoiceResponseTotalRubMin),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary List inventory batches
+ */
+export const listInventoryBatchesQueryLimitDefault = 100;
+export const listInventoryBatchesQueryLimitMin = 1;
+export const listInventoryBatchesQueryLimitMax = 500;
+
+
+
+export const ListInventoryBatchesQueryParams = zod.object({
+  "kind": zod.enum(['saw_log', 'green_lumber', 'drying_in_progress', 'dry_lumber', 'packaging_lumber', 'byproduct', 'slab', 'pallet', 'pellet']).optional(),
+  "limit": zod.coerce.number().int().min(listInventoryBatchesQueryLimitMin).max(listInventoryBatchesQueryLimitMax).default(listInventoryBatchesQueryLimitDefault)
+})
+
+export const listInventoryBatchesResponseQuantityMin = 0;
+
+export const listInventoryBatchesResponseUnitCostRubMin = 0;
+
+export const listInventoryBatchesResponseTotalCostRubMin = 0;
+
+export const listInventoryBatchesResponseMoistureMin = 0;
+export const listInventoryBatchesResponseMoistureMax = 100;
+
+export const listInventoryBatchesResponseTargetMoistureMin = 0;
+export const listInventoryBatchesResponseTargetMoistureMax = 100;
+
+export const listInventoryBatchesResponseDimensionsLengthMmExclusiveMin = 0;
+
+export const listInventoryBatchesResponseDimensionsWidthMmExclusiveMin = 0;
+
+export const listInventoryBatchesResponseDimensionsThicknessMmExclusiveMin = 0;
+
+
+
+export const ListInventoryBatchesResponseItem = zod.object({
+  "id": zod.uuid(),
+  "code": zod.string(),
+  "kind": zod.enum(['saw_log', 'green_lumber', 'drying_in_progress', 'dry_lumber', 'packaging_lumber', 'byproduct', 'slab', 'pallet', 'pellet']),
+  "productName": zod.string(),
+  "species": zod.string().nullish(),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantity": zod.number().min(listInventoryBatchesResponseQuantityMin),
+  "unitCostRub": zod.number().min(listInventoryBatchesResponseUnitCostRubMin).nullable().describe('Recorded actual cost per unit; null means not recorded'),
+  "totalCostRub": zod.number().min(listInventoryBatchesResponseTotalCostRubMin).nullable().describe('Remaining recorded value of this batch'),
+  "moisture": zod.number().min(listInventoryBatchesResponseMoistureMin).max(listInventoryBatchesResponseMoistureMax).nullish(),
+  "targetMoisture": zod.number().min(listInventoryBatchesResponseTargetMoistureMin).max(listInventoryBatchesResponseTargetMoistureMax).nullable(),
+  "dimensions": zod.object({
+  "lengthMm": zod.number().gt(listInventoryBatchesResponseDimensionsLengthMmExclusiveMin).optional(),
+  "widthMm": zod.number().gt(listInventoryBatchesResponseDimensionsWidthMmExclusiveMin).optional(),
+  "thicknessMm": zod.number().gt(listInventoryBatchesResponseDimensionsThicknessMmExclusiveMin).optional()
+}).nullish(),
+  "location": zod.string().nullish(),
+  "createdByOperationId": zod.uuid().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const ListInventoryBatchesResponse = zod.array(ListInventoryBatchesResponseItem)
+
+
+/**
+ * @summary Receive an inventory batch
+ */
+export const receiveInventoryBatchBodyIdempotencyKeyMin = 8;
+export const receiveInventoryBatchBodyIdempotencyKeyMax = 100;
+
+export const receiveInventoryBatchBodyCodeMin = 1;
+export const receiveInventoryBatchBodyCodeMax = 80;
+
+export const receiveInventoryBatchBodyProductNameMin = 1;
+export const receiveInventoryBatchBodyProductNameMax = 160;
+
+export const receiveInventoryBatchBodySpeciesMax = 100;
+
+export const receiveInventoryBatchBodyQuantityExclusiveMin = 0;
+export const receiveInventoryBatchBodyQuantityMax = 1000000000;
+export const receiveInventoryBatchBodyQuantityMultipleOf = 0.000001;
+
+export const receiveInventoryBatchBodyUnitCostRubMin = 0;
+export const receiveInventoryBatchBodyUnitCostRubMax = 1000000000;
+export const receiveInventoryBatchBodyUnitCostRubMultipleOf = 0.000001;
+
+export const receiveInventoryBatchBodyMoistureMin = 0;
+export const receiveInventoryBatchBodyMoistureMax = 100;
+export const receiveInventoryBatchBodyMoistureMultipleOf = 0.01;
+
+export const receiveInventoryBatchBodyDimensionsLengthMmExclusiveMin = 0;
+
+export const receiveInventoryBatchBodyDimensionsWidthMmExclusiveMin = 0;
+
+export const receiveInventoryBatchBodyDimensionsThicknessMmExclusiveMin = 0;
+
+export const receiveInventoryBatchBodyLocationMax = 120;
+
+export const receiveInventoryBatchBodyReceivedByMax = 120;
+
+
+
+export const ReceiveInventoryBatchBody = zod.object({
+  "idempotencyKey": zod.string().min(receiveInventoryBatchBodyIdempotencyKeyMin).max(receiveInventoryBatchBodyIdempotencyKeyMax),
+  "code": zod.string().min(receiveInventoryBatchBodyCodeMin).max(receiveInventoryBatchBodyCodeMax).optional(),
+  "kind": zod.enum(['saw_log', 'green_lumber', 'drying_in_progress', 'dry_lumber', 'packaging_lumber', 'byproduct', 'slab', 'pallet', 'pellet']),
+  "productName": zod.string().min(receiveInventoryBatchBodyProductNameMin).max(receiveInventoryBatchBodyProductNameMax),
+  "species": zod.string().max(receiveInventoryBatchBodySpeciesMax).nullish(),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantity": zod.number().gt(receiveInventoryBatchBodyQuantityExclusiveMin).max(receiveInventoryBatchBodyQuantityMax).multipleOf(receiveInventoryBatchBodyQuantityMultipleOf),
+  "unitCostRub": zod.number().min(receiveInventoryBatchBodyUnitCostRubMin).max(receiveInventoryBatchBodyUnitCostRubMax).multipleOf(receiveInventoryBatchBodyUnitCostRubMultipleOf).optional(),
+  "moisture": zod.number().min(receiveInventoryBatchBodyMoistureMin).max(receiveInventoryBatchBodyMoistureMax).multipleOf(receiveInventoryBatchBodyMoistureMultipleOf).optional(),
+  "dimensions": zod.object({
+  "lengthMm": zod.number().gt(receiveInventoryBatchBodyDimensionsLengthMmExclusiveMin).optional(),
+  "widthMm": zod.number().gt(receiveInventoryBatchBodyDimensionsWidthMmExclusiveMin).optional(),
+  "thicknessMm": zod.number().gt(receiveInventoryBatchBodyDimensionsThicknessMmExclusiveMin).optional()
+}).optional(),
+  "location": zod.string().max(receiveInventoryBatchBodyLocationMax).optional(),
+  "receivedBy": zod.string().max(receiveInventoryBatchBodyReceivedByMax).optional(),
+  "receivedAt": zod.coerce.date().optional()
+})
+
+export const receiveInventoryBatchResponseOutputsItemQuantityMin = 0;
+
+export const receiveInventoryBatchResponseOutputsItemUnitCostRubMin = 0;
+
+export const receiveInventoryBatchResponseOutputsItemTotalCostRubMin = 0;
+
+export const receiveInventoryBatchResponseOutputsItemMoistureMin = 0;
+export const receiveInventoryBatchResponseOutputsItemMoistureMax = 100;
+
+export const receiveInventoryBatchResponseOutputsItemTargetMoistureMin = 0;
+export const receiveInventoryBatchResponseOutputsItemTargetMoistureMax = 100;
+
+export const receiveInventoryBatchResponseOutputsItemDimensionsLengthMmExclusiveMin = 0;
+
+export const receiveInventoryBatchResponseOutputsItemDimensionsWidthMmExclusiveMin = 0;
+
+export const receiveInventoryBatchResponseOutputsItemDimensionsThicknessMmExclusiveMin = 0;
+
+export const receiveInventoryBatchResponseMovementsItemQuantityAfterMin = 0;
+
+
+
+export const ReceiveInventoryBatchResponse = zod.object({
+  "operationId": zod.uuid(),
+  "idempotencyKey": zod.string(),
+  "operationType": zod.enum(['receipt', 'sawing', 'drying_start', 'drying_reading', 'drying_complete', 'pallet_production', 'pellet_production']),
+  "replayed": zod.boolean(),
+  "outputs": zod.array(zod.object({
+  "id": zod.uuid(),
+  "code": zod.string(),
+  "kind": zod.enum(['saw_log', 'green_lumber', 'drying_in_progress', 'dry_lumber', 'packaging_lumber', 'byproduct', 'slab', 'pallet', 'pellet']),
+  "productName": zod.string(),
+  "species": zod.string().nullish(),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantity": zod.number().min(receiveInventoryBatchResponseOutputsItemQuantityMin),
+  "unitCostRub": zod.number().min(receiveInventoryBatchResponseOutputsItemUnitCostRubMin).nullable().describe('Recorded actual cost per unit; null means not recorded'),
+  "totalCostRub": zod.number().min(receiveInventoryBatchResponseOutputsItemTotalCostRubMin).nullable().describe('Remaining recorded value of this batch'),
+  "moisture": zod.number().min(receiveInventoryBatchResponseOutputsItemMoistureMin).max(receiveInventoryBatchResponseOutputsItemMoistureMax).nullish(),
+  "targetMoisture": zod.number().min(receiveInventoryBatchResponseOutputsItemTargetMoistureMin).max(receiveInventoryBatchResponseOutputsItemTargetMoistureMax).nullable(),
+  "dimensions": zod.object({
+  "lengthMm": zod.number().gt(receiveInventoryBatchResponseOutputsItemDimensionsLengthMmExclusiveMin).optional(),
+  "widthMm": zod.number().gt(receiveInventoryBatchResponseOutputsItemDimensionsWidthMmExclusiveMin).optional(),
+  "thicknessMm": zod.number().gt(receiveInventoryBatchResponseOutputsItemDimensionsThicknessMmExclusiveMin).optional()
+}).nullish(),
+  "location": zod.string().nullish(),
+  "createdByOperationId": zod.uuid().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "movements": zod.array(zod.object({
+  "id": zod.uuid(),
+  "operationId": zod.uuid(),
+  "batchId": zod.uuid(),
+  "quantityDelta": zod.number(),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantityAfter": zod.number().min(receiveInventoryBatchResponseMovementsItemQuantityAfterMin),
+  "costDeltaRub": zod.number().nullish().describe('Actual value added to or removed from the batch'),
+  "costAfterRub": zod.number().nullish().describe('Remaining recorded value after this movement'),
+  "reason": zod.string(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary List inventory operation journal
+ */
+export const listInventoryOperationsQueryLimitDefault = 100;
+export const listInventoryOperationsQueryLimitMin = 1;
+export const listInventoryOperationsQueryLimitMax = 500;
+
+
+
+export const ListInventoryOperationsQueryParams = zod.object({
+  "limit": zod.coerce.number().int().min(listInventoryOperationsQueryLimitMin).max(listInventoryOperationsQueryLimitMax).default(listInventoryOperationsQueryLimitDefault)
+})
+
+export const ListInventoryOperationsResponseItem = zod.object({
+  "id": zod.uuid(),
+  "idempotencyKey": zod.string(),
+  "operationType": zod.enum(['receipt', 'sawing', 'drying_start', 'drying_reading', 'drying_complete', 'pallet_production', 'pellet_production']),
+  "inputs": zod.record(zod.string(), zod.unknown()),
+  "result": zod.record(zod.string(), zod.unknown()),
+  "createdAt": zod.coerce.date()
+})
+export const ListInventoryOperationsResponse = zod.array(ListInventoryOperationsResponseItem)
+
+
+/**
+ * @summary Saw logs and post all outputs
+ */
+export const runSawingBodyIdempotencyKeyMin = 8;
+export const runSawingBodyIdempotencyKeyMax = 100;
+
+export const runSawingBodyInputM3ExclusiveMin = 0;
+export const runSawingBodyInputM3Max = 1000000;
+export const runSawingBodyInputM3MultipleOf = 0.000001;
+
+export const runSawingBodyBoardSharePercentMin = 0;
+export const runSawingBodyBoardSharePercentMax = 100;
+
+export const runSawingBodyPackagingSharePercentMin = 0;
+export const runSawingBodyPackagingSharePercentMax = 100;
+
+export const runSawingBodySawdustSharePercentMin = 0;
+export const runSawingBodySawdustSharePercentMax = 100;
+
+export const runSawingBodySawdustTonnesPerM3ExclusiveMin = 0;
+export const runSawingBodySawdustTonnesPerM3Max = 2;
+export const runSawingBodySawdustTonnesPerM3MultipleOf = 0.000001;
+
+export const runSawingBodyOperatorMax = 120;
+
+export const runSawingBodyNotesMax = 1000;
+
+export const runSawingBodyMaterialsCostRubMin = 0;
+export const runSawingBodyMaterialsCostRubMax = 1000000000;
+export const runSawingBodyMaterialsCostRubMultipleOf = 0.01;
+
+export const runSawingBodyLaborCostRubMin = 0;
+export const runSawingBodyLaborCostRubMax = 1000000000;
+export const runSawingBodyLaborCostRubMultipleOf = 0.01;
+
+
+
+export const RunSawingBody = zod.object({
+  "idempotencyKey": zod.string().min(runSawingBodyIdempotencyKeyMin).max(runSawingBodyIdempotencyKeyMax),
+  "sourceBatchId": zod.uuid(),
+  "inputM3": zod.number().gt(runSawingBodyInputM3ExclusiveMin).max(runSawingBodyInputM3Max).multipleOf(runSawingBodyInputM3MultipleOf),
+  "boardSharePercent": zod.int().min(runSawingBodyBoardSharePercentMin).max(runSawingBodyBoardSharePercentMax),
+  "packagingSharePercent": zod.int().min(runSawingBodyPackagingSharePercentMin).max(runSawingBodyPackagingSharePercentMax),
+  "sawdustSharePercent": zod.int().min(runSawingBodySawdustSharePercentMin).max(runSawingBodySawdustSharePercentMax),
+  "sawdustTonnesPerM3": zod.number().gt(runSawingBodySawdustTonnesPerM3ExclusiveMin).max(runSawingBodySawdustTonnesPerM3Max).multipleOf(runSawingBodySawdustTonnesPerM3MultipleOf),
+  "operator": zod.string().max(runSawingBodyOperatorMax).optional(),
+  "operationDate": zod.coerce.date().optional(),
+  "notes": zod.string().max(runSawingBodyNotesMax).optional(),
+  "materialsCostRub": zod.number().min(runSawingBodyMaterialsCostRubMin).max(runSawingBodyMaterialsCostRubMax).multipleOf(runSawingBodyMaterialsCostRubMultipleOf).optional(),
+  "laborCostRub": zod.number().min(runSawingBodyLaborCostRubMin).max(runSawingBodyLaborCostRubMax).multipleOf(runSawingBodyLaborCostRubMultipleOf).optional()
+})
+
+export const runSawingResponseOutputsItemQuantityMin = 0;
+
+export const runSawingResponseOutputsItemUnitCostRubMin = 0;
+
+export const runSawingResponseOutputsItemTotalCostRubMin = 0;
+
+export const runSawingResponseOutputsItemMoistureMin = 0;
+export const runSawingResponseOutputsItemMoistureMax = 100;
+
+export const runSawingResponseOutputsItemTargetMoistureMin = 0;
+export const runSawingResponseOutputsItemTargetMoistureMax = 100;
+
+export const runSawingResponseOutputsItemDimensionsLengthMmExclusiveMin = 0;
+
+export const runSawingResponseOutputsItemDimensionsWidthMmExclusiveMin = 0;
+
+export const runSawingResponseOutputsItemDimensionsThicknessMmExclusiveMin = 0;
+
+export const runSawingResponseMovementsItemQuantityAfterMin = 0;
+
+
+
+export const RunSawingResponse = zod.object({
+  "operationId": zod.uuid(),
+  "idempotencyKey": zod.string(),
+  "operationType": zod.enum(['receipt', 'sawing', 'drying_start', 'drying_reading', 'drying_complete', 'pallet_production', 'pellet_production']),
+  "replayed": zod.boolean(),
+  "outputs": zod.array(zod.object({
+  "id": zod.uuid(),
+  "code": zod.string(),
+  "kind": zod.enum(['saw_log', 'green_lumber', 'drying_in_progress', 'dry_lumber', 'packaging_lumber', 'byproduct', 'slab', 'pallet', 'pellet']),
+  "productName": zod.string(),
+  "species": zod.string().nullish(),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantity": zod.number().min(runSawingResponseOutputsItemQuantityMin),
+  "unitCostRub": zod.number().min(runSawingResponseOutputsItemUnitCostRubMin).nullable().describe('Recorded actual cost per unit; null means not recorded'),
+  "totalCostRub": zod.number().min(runSawingResponseOutputsItemTotalCostRubMin).nullable().describe('Remaining recorded value of this batch'),
+  "moisture": zod.number().min(runSawingResponseOutputsItemMoistureMin).max(runSawingResponseOutputsItemMoistureMax).nullish(),
+  "targetMoisture": zod.number().min(runSawingResponseOutputsItemTargetMoistureMin).max(runSawingResponseOutputsItemTargetMoistureMax).nullable(),
+  "dimensions": zod.object({
+  "lengthMm": zod.number().gt(runSawingResponseOutputsItemDimensionsLengthMmExclusiveMin).optional(),
+  "widthMm": zod.number().gt(runSawingResponseOutputsItemDimensionsWidthMmExclusiveMin).optional(),
+  "thicknessMm": zod.number().gt(runSawingResponseOutputsItemDimensionsThicknessMmExclusiveMin).optional()
+}).nullish(),
+  "location": zod.string().nullish(),
+  "createdByOperationId": zod.uuid().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "movements": zod.array(zod.object({
+  "id": zod.uuid(),
+  "operationId": zod.uuid(),
+  "batchId": zod.uuid(),
+  "quantityDelta": zod.number(),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantityAfter": zod.number().min(runSawingResponseMovementsItemQuantityAfterMin),
+  "costDeltaRub": zod.number().nullish().describe('Actual value added to or removed from the batch'),
+  "costAfterRub": zod.number().nullish().describe('Remaining recorded value after this movement'),
+  "reason": zod.string(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Consume packaging lumber and receive pallets
+ */
+export const producePalletsBodyIdempotencyKeyMin = 8;
+export const producePalletsBodyIdempotencyKeyMax = 100;
+
+export const producePalletsBodyInputM3ExclusiveMin = 0;
+export const producePalletsBodyInputM3Max = 1000000;
+export const producePalletsBodyInputM3MultipleOf = 0.000001;
+
+export const producePalletsBodyOutputPiecesMin = 1;
+export const producePalletsBodyOutputPiecesMax = 10000000;
+
+export const producePalletsBodyProductNameMin = 1;
+export const producePalletsBodyProductNameMax = 160;
+
+export const producePalletsBodyDimensionsLengthMmExclusiveMin = 0;
+
+export const producePalletsBodyDimensionsWidthMmExclusiveMin = 0;
+
+export const producePalletsBodyDimensionsThicknessMmExclusiveMin = 0;
+
+export const producePalletsBodyOperatorMax = 120;
+
+export const producePalletsBodyMaterialsMax = 1000;
+
+export const producePalletsBodyDefectsMax = 1000;
+
+export const producePalletsBodyLaborHoursMin = 0;
+export const producePalletsBodyLaborHoursMax = 1000;
+
+export const producePalletsBodyMaterialsCostRubMin = 0;
+export const producePalletsBodyMaterialsCostRubMax = 1000000000;
+export const producePalletsBodyMaterialsCostRubMultipleOf = 0.01;
+
+export const producePalletsBodyLaborCostRubMin = 0;
+export const producePalletsBodyLaborCostRubMax = 1000000000;
+export const producePalletsBodyLaborCostRubMultipleOf = 0.01;
+
+
+
+export const ProducePalletsBody = zod.object({
+  "idempotencyKey": zod.string().min(producePalletsBodyIdempotencyKeyMin).max(producePalletsBodyIdempotencyKeyMax),
+  "sourceBatchId": zod.uuid(),
+  "inputM3": zod.number().gt(producePalletsBodyInputM3ExclusiveMin).max(producePalletsBodyInputM3Max).multipleOf(producePalletsBodyInputM3MultipleOf),
+  "outputPieces": zod.int().min(producePalletsBodyOutputPiecesMin).max(producePalletsBodyOutputPiecesMax),
+  "productName": zod.string().min(producePalletsBodyProductNameMin).max(producePalletsBodyProductNameMax).optional(),
+  "dimensions": zod.object({
+  "lengthMm": zod.number().gt(producePalletsBodyDimensionsLengthMmExclusiveMin).optional(),
+  "widthMm": zod.number().gt(producePalletsBodyDimensionsWidthMmExclusiveMin).optional(),
+  "thicknessMm": zod.number().gt(producePalletsBodyDimensionsThicknessMmExclusiveMin).optional()
+}).optional(),
+  "operator": zod.string().max(producePalletsBodyOperatorMax).optional(),
+  "operationDate": zod.coerce.date().optional(),
+  "materials": zod.string().max(producePalletsBodyMaterialsMax).optional(),
+  "defects": zod.string().max(producePalletsBodyDefectsMax).optional(),
+  "laborHours": zod.number().min(producePalletsBodyLaborHoursMin).max(producePalletsBodyLaborHoursMax).optional(),
+  "materialsCostRub": zod.number().min(producePalletsBodyMaterialsCostRubMin).max(producePalletsBodyMaterialsCostRubMax).multipleOf(producePalletsBodyMaterialsCostRubMultipleOf).optional(),
+  "laborCostRub": zod.number().min(producePalletsBodyLaborCostRubMin).max(producePalletsBodyLaborCostRubMax).multipleOf(producePalletsBodyLaborCostRubMultipleOf).optional()
+})
+
+export const producePalletsResponseOutputsItemQuantityMin = 0;
+
+export const producePalletsResponseOutputsItemUnitCostRubMin = 0;
+
+export const producePalletsResponseOutputsItemTotalCostRubMin = 0;
+
+export const producePalletsResponseOutputsItemMoistureMin = 0;
+export const producePalletsResponseOutputsItemMoistureMax = 100;
+
+export const producePalletsResponseOutputsItemTargetMoistureMin = 0;
+export const producePalletsResponseOutputsItemTargetMoistureMax = 100;
+
+export const producePalletsResponseOutputsItemDimensionsLengthMmExclusiveMin = 0;
+
+export const producePalletsResponseOutputsItemDimensionsWidthMmExclusiveMin = 0;
+
+export const producePalletsResponseOutputsItemDimensionsThicknessMmExclusiveMin = 0;
+
+export const producePalletsResponseMovementsItemQuantityAfterMin = 0;
+
+
+
+export const ProducePalletsResponse = zod.object({
+  "operationId": zod.uuid(),
+  "idempotencyKey": zod.string(),
+  "operationType": zod.enum(['receipt', 'sawing', 'drying_start', 'drying_reading', 'drying_complete', 'pallet_production', 'pellet_production']),
+  "replayed": zod.boolean(),
+  "outputs": zod.array(zod.object({
+  "id": zod.uuid(),
+  "code": zod.string(),
+  "kind": zod.enum(['saw_log', 'green_lumber', 'drying_in_progress', 'dry_lumber', 'packaging_lumber', 'byproduct', 'slab', 'pallet', 'pellet']),
+  "productName": zod.string(),
+  "species": zod.string().nullish(),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantity": zod.number().min(producePalletsResponseOutputsItemQuantityMin),
+  "unitCostRub": zod.number().min(producePalletsResponseOutputsItemUnitCostRubMin).nullable().describe('Recorded actual cost per unit; null means not recorded'),
+  "totalCostRub": zod.number().min(producePalletsResponseOutputsItemTotalCostRubMin).nullable().describe('Remaining recorded value of this batch'),
+  "moisture": zod.number().min(producePalletsResponseOutputsItemMoistureMin).max(producePalletsResponseOutputsItemMoistureMax).nullish(),
+  "targetMoisture": zod.number().min(producePalletsResponseOutputsItemTargetMoistureMin).max(producePalletsResponseOutputsItemTargetMoistureMax).nullable(),
+  "dimensions": zod.object({
+  "lengthMm": zod.number().gt(producePalletsResponseOutputsItemDimensionsLengthMmExclusiveMin).optional(),
+  "widthMm": zod.number().gt(producePalletsResponseOutputsItemDimensionsWidthMmExclusiveMin).optional(),
+  "thicknessMm": zod.number().gt(producePalletsResponseOutputsItemDimensionsThicknessMmExclusiveMin).optional()
+}).nullish(),
+  "location": zod.string().nullish(),
+  "createdByOperationId": zod.uuid().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "movements": zod.array(zod.object({
+  "id": zod.uuid(),
+  "operationId": zod.uuid(),
+  "batchId": zod.uuid(),
+  "quantityDelta": zod.number(),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantityAfter": zod.number().min(producePalletsResponseMovementsItemQuantityAfterMin),
+  "costDeltaRub": zod.number().nullish().describe('Actual value added to or removed from the batch'),
+  "costAfterRub": zod.number().nullish().describe('Remaining recorded value after this movement'),
+  "reason": zod.string(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Consume sawdust and receive pellets
+ */
+export const producePelletsBodyIdempotencyKeyMin = 8;
+export const producePelletsBodyIdempotencyKeyMax = 100;
+
+export const producePelletsBodyInputTonnesExclusiveMin = 0;
+export const producePelletsBodyInputTonnesMax = 1000000;
+export const producePelletsBodyInputTonnesMultipleOf = 0.000001;
+
+export const producePelletsBodyOutputTonnesExclusiveMin = 0;
+export const producePelletsBodyOutputTonnesMax = 1000000;
+export const producePelletsBodyOutputTonnesMultipleOf = 0.000001;
+
+export const producePelletsBodyProductNameMin = 1;
+export const producePelletsBodyProductNameMax = 160;
+
+export const producePelletsBodyOperatorMax = 120;
+
+export const producePelletsBodyMaterialsMax = 1000;
+
+export const producePelletsBodyDefectsMax = 1000;
+
+export const producePelletsBodyLaborHoursMin = 0;
+export const producePelletsBodyLaborHoursMax = 1000;
+
+export const producePelletsBodyMaterialsCostRubMin = 0;
+export const producePelletsBodyMaterialsCostRubMax = 1000000000;
+export const producePelletsBodyMaterialsCostRubMultipleOf = 0.01;
+
+export const producePelletsBodyLaborCostRubMin = 0;
+export const producePelletsBodyLaborCostRubMax = 1000000000;
+export const producePelletsBodyLaborCostRubMultipleOf = 0.01;
+
+
+
+export const ProducePelletsBody = zod.object({
+  "idempotencyKey": zod.string().min(producePelletsBodyIdempotencyKeyMin).max(producePelletsBodyIdempotencyKeyMax),
+  "sourceBatchId": zod.uuid(),
+  "inputTonnes": zod.number().gt(producePelletsBodyInputTonnesExclusiveMin).max(producePelletsBodyInputTonnesMax).multipleOf(producePelletsBodyInputTonnesMultipleOf),
+  "outputTonnes": zod.number().gt(producePelletsBodyOutputTonnesExclusiveMin).max(producePelletsBodyOutputTonnesMax).multipleOf(producePelletsBodyOutputTonnesMultipleOf),
+  "productName": zod.string().min(producePelletsBodyProductNameMin).max(producePelletsBodyProductNameMax).optional(),
+  "operator": zod.string().max(producePelletsBodyOperatorMax).optional(),
+  "operationDate": zod.coerce.date().optional(),
+  "materials": zod.string().max(producePelletsBodyMaterialsMax).optional(),
+  "defects": zod.string().max(producePelletsBodyDefectsMax).optional(),
+  "laborHours": zod.number().min(producePelletsBodyLaborHoursMin).max(producePelletsBodyLaborHoursMax).optional(),
+  "materialsCostRub": zod.number().min(producePelletsBodyMaterialsCostRubMin).max(producePelletsBodyMaterialsCostRubMax).multipleOf(producePelletsBodyMaterialsCostRubMultipleOf).optional(),
+  "laborCostRub": zod.number().min(producePelletsBodyLaborCostRubMin).max(producePelletsBodyLaborCostRubMax).multipleOf(producePelletsBodyLaborCostRubMultipleOf).optional()
+})
+
+export const producePelletsResponseOutputsItemQuantityMin = 0;
+
+export const producePelletsResponseOutputsItemUnitCostRubMin = 0;
+
+export const producePelletsResponseOutputsItemTotalCostRubMin = 0;
+
+export const producePelletsResponseOutputsItemMoistureMin = 0;
+export const producePelletsResponseOutputsItemMoistureMax = 100;
+
+export const producePelletsResponseOutputsItemTargetMoistureMin = 0;
+export const producePelletsResponseOutputsItemTargetMoistureMax = 100;
+
+export const producePelletsResponseOutputsItemDimensionsLengthMmExclusiveMin = 0;
+
+export const producePelletsResponseOutputsItemDimensionsWidthMmExclusiveMin = 0;
+
+export const producePelletsResponseOutputsItemDimensionsThicknessMmExclusiveMin = 0;
+
+export const producePelletsResponseMovementsItemQuantityAfterMin = 0;
+
+
+
+export const ProducePelletsResponse = zod.object({
+  "operationId": zod.uuid(),
+  "idempotencyKey": zod.string(),
+  "operationType": zod.enum(['receipt', 'sawing', 'drying_start', 'drying_reading', 'drying_complete', 'pallet_production', 'pellet_production']),
+  "replayed": zod.boolean(),
+  "outputs": zod.array(zod.object({
+  "id": zod.uuid(),
+  "code": zod.string(),
+  "kind": zod.enum(['saw_log', 'green_lumber', 'drying_in_progress', 'dry_lumber', 'packaging_lumber', 'byproduct', 'slab', 'pallet', 'pellet']),
+  "productName": zod.string(),
+  "species": zod.string().nullish(),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantity": zod.number().min(producePelletsResponseOutputsItemQuantityMin),
+  "unitCostRub": zod.number().min(producePelletsResponseOutputsItemUnitCostRubMin).nullable().describe('Recorded actual cost per unit; null means not recorded'),
+  "totalCostRub": zod.number().min(producePelletsResponseOutputsItemTotalCostRubMin).nullable().describe('Remaining recorded value of this batch'),
+  "moisture": zod.number().min(producePelletsResponseOutputsItemMoistureMin).max(producePelletsResponseOutputsItemMoistureMax).nullish(),
+  "targetMoisture": zod.number().min(producePelletsResponseOutputsItemTargetMoistureMin).max(producePelletsResponseOutputsItemTargetMoistureMax).nullable(),
+  "dimensions": zod.object({
+  "lengthMm": zod.number().gt(producePelletsResponseOutputsItemDimensionsLengthMmExclusiveMin).optional(),
+  "widthMm": zod.number().gt(producePelletsResponseOutputsItemDimensionsWidthMmExclusiveMin).optional(),
+  "thicknessMm": zod.number().gt(producePelletsResponseOutputsItemDimensionsThicknessMmExclusiveMin).optional()
+}).nullish(),
+  "location": zod.string().nullish(),
+  "createdByOperationId": zod.uuid().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "movements": zod.array(zod.object({
+  "id": zod.uuid(),
+  "operationId": zod.uuid(),
+  "batchId": zod.uuid(),
+  "quantityDelta": zod.number(),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantityAfter": zod.number().min(producePelletsResponseMovementsItemQuantityAfterMin),
+  "costDeltaRub": zod.number().nullish().describe('Actual value added to or removed from the batch'),
+  "costAfterRub": zod.number().nullish().describe('Remaining recorded value after this movement'),
+  "reason": zod.string(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Move green lumber into a drying chamber
+ */
+export const startDryingBodyIdempotencyKeyMin = 8;
+export const startDryingBodyIdempotencyKeyMax = 100;
+
+export const startDryingBodyInputM3ExclusiveMin = 0;
+export const startDryingBodyInputM3Max = 1000000;
+export const startDryingBodyInputM3MultipleOf = 0.000001;
+
+export const startDryingBodyCameraIdMin = 1;
+export const startDryingBodyCameraIdMax = 120;
+
+export const startDryingBodyStartMoistureMin = 0;
+export const startDryingBodyStartMoistureMax = 100;
+export const startDryingBodyStartMoistureMultipleOf = 0.01;
+
+export const startDryingBodyTargetMoistureExclusiveMin = 0;
+export const startDryingBodyTargetMoistureMax = 100;
+export const startDryingBodyTargetMoistureMultipleOf = 0.01;
+
+export const startDryingBodyOperatorMax = 120;
+
+
+
+export const StartDryingBody = zod.object({
+  "idempotencyKey": zod.string().min(startDryingBodyIdempotencyKeyMin).max(startDryingBodyIdempotencyKeyMax),
+  "sourceBatchId": zod.uuid(),
+  "inputM3": zod.number().gt(startDryingBodyInputM3ExclusiveMin).max(startDryingBodyInputM3Max).multipleOf(startDryingBodyInputM3MultipleOf),
+  "cameraId": zod.string().min(startDryingBodyCameraIdMin).max(startDryingBodyCameraIdMax),
+  "startMoisture": zod.number().min(startDryingBodyStartMoistureMin).max(startDryingBodyStartMoistureMax).multipleOf(startDryingBodyStartMoistureMultipleOf),
+  "targetMoisture": zod.number().gt(startDryingBodyTargetMoistureExclusiveMin).max(startDryingBodyTargetMoistureMax).multipleOf(startDryingBodyTargetMoistureMultipleOf),
+  "operator": zod.string().max(startDryingBodyOperatorMax).optional(),
+  "operationDate": zod.coerce.date().optional(),
+  "plannedEndDate": zod.coerce.date().optional()
+})
+
+export const startDryingResponseOutputsItemQuantityMin = 0;
+
+export const startDryingResponseOutputsItemUnitCostRubMin = 0;
+
+export const startDryingResponseOutputsItemTotalCostRubMin = 0;
+
+export const startDryingResponseOutputsItemMoistureMin = 0;
+export const startDryingResponseOutputsItemMoistureMax = 100;
+
+export const startDryingResponseOutputsItemTargetMoistureMin = 0;
+export const startDryingResponseOutputsItemTargetMoistureMax = 100;
+
+export const startDryingResponseOutputsItemDimensionsLengthMmExclusiveMin = 0;
+
+export const startDryingResponseOutputsItemDimensionsWidthMmExclusiveMin = 0;
+
+export const startDryingResponseOutputsItemDimensionsThicknessMmExclusiveMin = 0;
+
+export const startDryingResponseMovementsItemQuantityAfterMin = 0;
+
+
+
+export const StartDryingResponse = zod.object({
+  "operationId": zod.uuid(),
+  "idempotencyKey": zod.string(),
+  "operationType": zod.enum(['receipt', 'sawing', 'drying_start', 'drying_reading', 'drying_complete', 'pallet_production', 'pellet_production']),
+  "replayed": zod.boolean(),
+  "outputs": zod.array(zod.object({
+  "id": zod.uuid(),
+  "code": zod.string(),
+  "kind": zod.enum(['saw_log', 'green_lumber', 'drying_in_progress', 'dry_lumber', 'packaging_lumber', 'byproduct', 'slab', 'pallet', 'pellet']),
+  "productName": zod.string(),
+  "species": zod.string().nullish(),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantity": zod.number().min(startDryingResponseOutputsItemQuantityMin),
+  "unitCostRub": zod.number().min(startDryingResponseOutputsItemUnitCostRubMin).nullable().describe('Recorded actual cost per unit; null means not recorded'),
+  "totalCostRub": zod.number().min(startDryingResponseOutputsItemTotalCostRubMin).nullable().describe('Remaining recorded value of this batch'),
+  "moisture": zod.number().min(startDryingResponseOutputsItemMoistureMin).max(startDryingResponseOutputsItemMoistureMax).nullish(),
+  "targetMoisture": zod.number().min(startDryingResponseOutputsItemTargetMoistureMin).max(startDryingResponseOutputsItemTargetMoistureMax).nullable(),
+  "dimensions": zod.object({
+  "lengthMm": zod.number().gt(startDryingResponseOutputsItemDimensionsLengthMmExclusiveMin).optional(),
+  "widthMm": zod.number().gt(startDryingResponseOutputsItemDimensionsWidthMmExclusiveMin).optional(),
+  "thicknessMm": zod.number().gt(startDryingResponseOutputsItemDimensionsThicknessMmExclusiveMin).optional()
+}).nullish(),
+  "location": zod.string().nullish(),
+  "createdByOperationId": zod.uuid().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "movements": zod.array(zod.object({
+  "id": zod.uuid(),
+  "operationId": zod.uuid(),
+  "batchId": zod.uuid(),
+  "quantityDelta": zod.number(),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantityAfter": zod.number().min(startDryingResponseMovementsItemQuantityAfterMin),
+  "costDeltaRub": zod.number().nullish().describe('Actual value added to or removed from the batch'),
+  "costAfterRub": zod.number().nullish().describe('Remaining recorded value after this movement'),
+  "reason": zod.string(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Transfer a completed drying batch to dry stock
+ */
+export const completeDryingBodyIdempotencyKeyMin = 8;
+export const completeDryingBodyIdempotencyKeyMax = 100;
+
+export const completeDryingBodyInputM3ExclusiveMin = 0;
+export const completeDryingBodyInputM3Max = 1000000;
+export const completeDryingBodyInputM3MultipleOf = 0.000001;
+
+export const completeDryingBodyOutputM3ExclusiveMin = 0;
+export const completeDryingBodyOutputM3Max = 1000000;
+export const completeDryingBodyOutputM3MultipleOf = 0.000001;
+
+export const completeDryingBodyActualMoistureMin = 0;
+export const completeDryingBodyActualMoistureMax = 100;
+export const completeDryingBodyActualMoistureMultipleOf = 0.01;
+
+export const completeDryingBodyLocationMin = 1;
+export const completeDryingBodyLocationMax = 120;
+
+export const completeDryingBodyOperatorMax = 120;
+
+export const completeDryingBodyMaterialsMax = 1000;
+
+export const completeDryingBodyDefectsMax = 1000;
+
+export const completeDryingBodyLaborHoursMin = 0;
+export const completeDryingBodyLaborHoursMax = 1000;
+
+export const completeDryingBodyMaterialsCostRubMin = 0;
+export const completeDryingBodyMaterialsCostRubMax = 1000000000;
+export const completeDryingBodyMaterialsCostRubMultipleOf = 0.01;
+
+export const completeDryingBodyLaborCostRubMin = 0;
+export const completeDryingBodyLaborCostRubMax = 1000000000;
+export const completeDryingBodyLaborCostRubMultipleOf = 0.01;
+
+
+
+export const CompleteDryingBody = zod.object({
+  "idempotencyKey": zod.string().min(completeDryingBodyIdempotencyKeyMin).max(completeDryingBodyIdempotencyKeyMax),
+  "sourceBatchId": zod.uuid(),
+  "inputM3": zod.number().gt(completeDryingBodyInputM3ExclusiveMin).max(completeDryingBodyInputM3Max).multipleOf(completeDryingBodyInputM3MultipleOf),
+  "outputM3": zod.number().gt(completeDryingBodyOutputM3ExclusiveMin).max(completeDryingBodyOutputM3Max).multipleOf(completeDryingBodyOutputM3MultipleOf),
+  "actualMoisture": zod.number().min(completeDryingBodyActualMoistureMin).max(completeDryingBodyActualMoistureMax).multipleOf(completeDryingBodyActualMoistureMultipleOf),
+  "location": zod.string().min(completeDryingBodyLocationMin).max(completeDryingBodyLocationMax),
+  "operator": zod.string().max(completeDryingBodyOperatorMax).optional(),
+  "operationDate": zod.coerce.date().optional(),
+  "materials": zod.string().max(completeDryingBodyMaterialsMax).optional(),
+  "defects": zod.string().max(completeDryingBodyDefectsMax).optional(),
+  "laborHours": zod.number().min(completeDryingBodyLaborHoursMin).max(completeDryingBodyLaborHoursMax).optional(),
+  "materialsCostRub": zod.number().min(completeDryingBodyMaterialsCostRubMin).max(completeDryingBodyMaterialsCostRubMax).multipleOf(completeDryingBodyMaterialsCostRubMultipleOf).optional(),
+  "laborCostRub": zod.number().min(completeDryingBodyLaborCostRubMin).max(completeDryingBodyLaborCostRubMax).multipleOf(completeDryingBodyLaborCostRubMultipleOf).optional()
+})
+
+export const completeDryingResponseOutputsItemQuantityMin = 0;
+
+export const completeDryingResponseOutputsItemUnitCostRubMin = 0;
+
+export const completeDryingResponseOutputsItemTotalCostRubMin = 0;
+
+export const completeDryingResponseOutputsItemMoistureMin = 0;
+export const completeDryingResponseOutputsItemMoistureMax = 100;
+
+export const completeDryingResponseOutputsItemTargetMoistureMin = 0;
+export const completeDryingResponseOutputsItemTargetMoistureMax = 100;
+
+export const completeDryingResponseOutputsItemDimensionsLengthMmExclusiveMin = 0;
+
+export const completeDryingResponseOutputsItemDimensionsWidthMmExclusiveMin = 0;
+
+export const completeDryingResponseOutputsItemDimensionsThicknessMmExclusiveMin = 0;
+
+export const completeDryingResponseMovementsItemQuantityAfterMin = 0;
+
+
+
+export const CompleteDryingResponse = zod.object({
+  "operationId": zod.uuid(),
+  "idempotencyKey": zod.string(),
+  "operationType": zod.enum(['receipt', 'sawing', 'drying_start', 'drying_reading', 'drying_complete', 'pallet_production', 'pellet_production']),
+  "replayed": zod.boolean(),
+  "outputs": zod.array(zod.object({
+  "id": zod.uuid(),
+  "code": zod.string(),
+  "kind": zod.enum(['saw_log', 'green_lumber', 'drying_in_progress', 'dry_lumber', 'packaging_lumber', 'byproduct', 'slab', 'pallet', 'pellet']),
+  "productName": zod.string(),
+  "species": zod.string().nullish(),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantity": zod.number().min(completeDryingResponseOutputsItemQuantityMin),
+  "unitCostRub": zod.number().min(completeDryingResponseOutputsItemUnitCostRubMin).nullable().describe('Recorded actual cost per unit; null means not recorded'),
+  "totalCostRub": zod.number().min(completeDryingResponseOutputsItemTotalCostRubMin).nullable().describe('Remaining recorded value of this batch'),
+  "moisture": zod.number().min(completeDryingResponseOutputsItemMoistureMin).max(completeDryingResponseOutputsItemMoistureMax).nullish(),
+  "targetMoisture": zod.number().min(completeDryingResponseOutputsItemTargetMoistureMin).max(completeDryingResponseOutputsItemTargetMoistureMax).nullable(),
+  "dimensions": zod.object({
+  "lengthMm": zod.number().gt(completeDryingResponseOutputsItemDimensionsLengthMmExclusiveMin).optional(),
+  "widthMm": zod.number().gt(completeDryingResponseOutputsItemDimensionsWidthMmExclusiveMin).optional(),
+  "thicknessMm": zod.number().gt(completeDryingResponseOutputsItemDimensionsThicknessMmExclusiveMin).optional()
+}).nullish(),
+  "location": zod.string().nullish(),
+  "createdByOperationId": zod.uuid().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "movements": zod.array(zod.object({
+  "id": zod.uuid(),
+  "operationId": zod.uuid(),
+  "batchId": zod.uuid(),
+  "quantityDelta": zod.number(),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantityAfter": zod.number().min(completeDryingResponseMovementsItemQuantityAfterMin),
+  "costDeltaRub": zod.number().nullish().describe('Actual value added to or removed from the batch'),
+  "costAfterRub": zod.number().nullish().describe('Remaining recorded value after this movement'),
+  "reason": zod.string(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Record a moisture reading for a chamber batch
+ */
+export const recordDryingReadingBodyIdempotencyKeyMin = 8;
+export const recordDryingReadingBodyIdempotencyKeyMax = 100;
+
+export const recordDryingReadingBodyMoistureMin = 0;
+export const recordDryingReadingBodyMoistureMax = 100;
+export const recordDryingReadingBodyMoistureMultipleOf = 0.01;
+
+export const recordDryingReadingBodyOperatorMax = 120;
+
+
+
+export const RecordDryingReadingBody = zod.object({
+  "idempotencyKey": zod.string().min(recordDryingReadingBodyIdempotencyKeyMin).max(recordDryingReadingBodyIdempotencyKeyMax),
+  "sourceBatchId": zod.uuid(),
+  "moisture": zod.number().min(recordDryingReadingBodyMoistureMin).max(recordDryingReadingBodyMoistureMax).multipleOf(recordDryingReadingBodyMoistureMultipleOf),
+  "operator": zod.string().max(recordDryingReadingBodyOperatorMax).optional(),
+  "operationDate": zod.coerce.date().optional()
+})
+
+export const recordDryingReadingResponseOutputsItemQuantityMin = 0;
+
+export const recordDryingReadingResponseOutputsItemUnitCostRubMin = 0;
+
+export const recordDryingReadingResponseOutputsItemTotalCostRubMin = 0;
+
+export const recordDryingReadingResponseOutputsItemMoistureMin = 0;
+export const recordDryingReadingResponseOutputsItemMoistureMax = 100;
+
+export const recordDryingReadingResponseOutputsItemTargetMoistureMin = 0;
+export const recordDryingReadingResponseOutputsItemTargetMoistureMax = 100;
+
+export const recordDryingReadingResponseOutputsItemDimensionsLengthMmExclusiveMin = 0;
+
+export const recordDryingReadingResponseOutputsItemDimensionsWidthMmExclusiveMin = 0;
+
+export const recordDryingReadingResponseOutputsItemDimensionsThicknessMmExclusiveMin = 0;
+
+export const recordDryingReadingResponseMovementsItemQuantityAfterMin = 0;
+
+
+
+export const RecordDryingReadingResponse = zod.object({
+  "operationId": zod.uuid(),
+  "idempotencyKey": zod.string(),
+  "operationType": zod.enum(['receipt', 'sawing', 'drying_start', 'drying_reading', 'drying_complete', 'pallet_production', 'pellet_production']),
+  "replayed": zod.boolean(),
+  "outputs": zod.array(zod.object({
+  "id": zod.uuid(),
+  "code": zod.string(),
+  "kind": zod.enum(['saw_log', 'green_lumber', 'drying_in_progress', 'dry_lumber', 'packaging_lumber', 'byproduct', 'slab', 'pallet', 'pellet']),
+  "productName": zod.string(),
+  "species": zod.string().nullish(),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantity": zod.number().min(recordDryingReadingResponseOutputsItemQuantityMin),
+  "unitCostRub": zod.number().min(recordDryingReadingResponseOutputsItemUnitCostRubMin).nullable().describe('Recorded actual cost per unit; null means not recorded'),
+  "totalCostRub": zod.number().min(recordDryingReadingResponseOutputsItemTotalCostRubMin).nullable().describe('Remaining recorded value of this batch'),
+  "moisture": zod.number().min(recordDryingReadingResponseOutputsItemMoistureMin).max(recordDryingReadingResponseOutputsItemMoistureMax).nullish(),
+  "targetMoisture": zod.number().min(recordDryingReadingResponseOutputsItemTargetMoistureMin).max(recordDryingReadingResponseOutputsItemTargetMoistureMax).nullable(),
+  "dimensions": zod.object({
+  "lengthMm": zod.number().gt(recordDryingReadingResponseOutputsItemDimensionsLengthMmExclusiveMin).optional(),
+  "widthMm": zod.number().gt(recordDryingReadingResponseOutputsItemDimensionsWidthMmExclusiveMin).optional(),
+  "thicknessMm": zod.number().gt(recordDryingReadingResponseOutputsItemDimensionsThicknessMmExclusiveMin).optional()
+}).nullish(),
+  "location": zod.string().nullish(),
+  "createdByOperationId": zod.uuid().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "movements": zod.array(zod.object({
+  "id": zod.uuid(),
+  "operationId": zod.uuid(),
+  "batchId": zod.uuid(),
+  "quantityDelta": zod.number(),
+  "unit": zod.enum(['m3', 'tonne', 'kg', 'piece']),
+  "quantityAfter": zod.number().min(recordDryingReadingResponseMovementsItemQuantityAfterMin),
+  "costDeltaRub": zod.number().nullish().describe('Actual value added to or removed from the batch'),
+  "costAfterRub": zod.number().nullish().describe('Remaining recorded value after this movement'),
+  "reason": zod.string(),
+  "createdAt": zod.coerce.date()
+}))
 })
 
 

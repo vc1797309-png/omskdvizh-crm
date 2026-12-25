@@ -47,6 +47,9 @@ export interface OsmkdvizhMember {
   membershipId: string | null;
   /** @minimum 0 */
   freezeDaysLeft: number;
+  /** @nullable */
+  lastVisitAt: string | null;
+  createdAt: string;
 }
 
 export interface OsmkdvizhClass {
@@ -141,6 +144,60 @@ export interface OsmkdvizhFreezeRequest {
   days: number;
   date: string;
   status: OsmkdvizhFreezeRequestStatus;
+}
+
+export type OsmkdvizhPaymentDecisionStatus = typeof OsmkdvizhPaymentDecisionStatus[keyof typeof OsmkdvizhPaymentDecisionStatus];
+
+
+export const OsmkdvizhPaymentDecisionStatus = {
+  confirmed: 'confirmed',
+  rejected: 'rejected',
+} as const;
+
+export interface OsmkdvizhPaymentDecision {
+  status: OsmkdvizhPaymentDecisionStatus;
+}
+
+export type OsmkdvizhFreezeDecisionStatus = typeof OsmkdvizhFreezeDecisionStatus[keyof typeof OsmkdvizhFreezeDecisionStatus];
+
+
+export const OsmkdvizhFreezeDecisionStatus = {
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface OsmkdvizhFreezeDecision {
+  status: OsmkdvizhFreezeDecisionStatus;
+}
+
+export type OsmkdvizhTrialDecisionStatus = typeof OsmkdvizhTrialDecisionStatus[keyof typeof OsmkdvizhTrialDecisionStatus];
+
+
+export const OsmkdvizhTrialDecisionStatus = {
+  contacted: 'contacted',
+  closed: 'closed',
+} as const;
+
+export interface OsmkdvizhTrialDecision {
+  status: OsmkdvizhTrialDecisionStatus;
+}
+
+export type OsmkdvizhReviewResultStatus = typeof OsmkdvizhReviewResultStatus[keyof typeof OsmkdvizhReviewResultStatus];
+
+
+export const OsmkdvizhReviewResultStatus = {
+  pending: 'pending',
+  confirmed: 'confirmed',
+  rejected: 'rejected',
+  approved: 'approved',
+  contacted: 'contacted',
+  closed: 'closed',
+} as const;
+
+export interface OsmkdvizhReviewResult {
+  id: string;
+  status: OsmkdvizhReviewResultStatus;
+  changed: boolean;
 }
 
 export interface OsmkdvizhTelegramAuthInput {
@@ -322,6 +379,36 @@ export interface OsmkdvizhTrialRequest {
   status: OsmkdvizhTrialRequestStatus;
 }
 
+export type OsmkdvizhStaffTrialRequestProvider = typeof OsmkdvizhStaffTrialRequestProvider[keyof typeof OsmkdvizhStaffTrialRequestProvider];
+
+
+export const OsmkdvizhStaffTrialRequestProvider = {
+  telegram: 'telegram',
+  vk: 'vk',
+} as const;
+
+export type OsmkdvizhStaffTrialRequestStatus = typeof OsmkdvizhStaffTrialRequestStatus[keyof typeof OsmkdvizhStaffTrialRequestStatus];
+
+
+export const OsmkdvizhStaffTrialRequestStatus = {
+  pending: 'pending',
+  contacted: 'contacted',
+  closed: 'closed',
+} as const;
+
+export interface OsmkdvizhStaffTrialRequest {
+  id: string;
+  classId: string;
+  studentName: string;
+  /** @nullable */
+  phone: string | null;
+  classTitle: string;
+  startsAt: string;
+  requestedAt: string;
+  provider: OsmkdvizhStaffTrialRequestProvider;
+  status: OsmkdvizhStaffTrialRequestStatus;
+}
+
 export interface OsmkdvizhPrintPass {
   /**
      * @minLength 20
@@ -344,6 +431,7 @@ export interface OsmkdvizhState {
   attendance: OsmkdvizhAttendance[];
   sales: OsmkdvizhSale[];
   freezeRequests: OsmkdvizhFreezeRequest[];
+  trialRequests: OsmkdvizhStaffTrialRequest[];
 }
 
 export interface OsmkdvizhBookingInput {
@@ -454,7 +542,660 @@ export interface OsmkdvizhFreezeInput {
   days: number;
 }
 
+export type InventoryKind = typeof InventoryKind[keyof typeof InventoryKind];
+
+
+export const InventoryKind = {
+  saw_log: 'saw_log',
+  green_lumber: 'green_lumber',
+  drying_in_progress: 'drying_in_progress',
+  dry_lumber: 'dry_lumber',
+  packaging_lumber: 'packaging_lumber',
+  byproduct: 'byproduct',
+  slab: 'slab',
+  pallet: 'pallet',
+  pellet: 'pellet',
+} as const;
+
+export type InventoryUnit = typeof InventoryUnit[keyof typeof InventoryUnit];
+
+
+export const InventoryUnit = {
+  m3: 'm3',
+  tonne: 'tonne',
+  kg: 'kg',
+  piece: 'piece',
+} as const;
+
+export type InventoryOperationType = typeof InventoryOperationType[keyof typeof InventoryOperationType];
+
+
+export const InventoryOperationType = {
+  receipt: 'receipt',
+  sawing: 'sawing',
+  drying_start: 'drying_start',
+  drying_reading: 'drying_reading',
+  drying_complete: 'drying_complete',
+  pallet_production: 'pallet_production',
+  pellet_production: 'pellet_production',
+} as const;
+
+export interface InventoryDimensions {
+  /** @exclusiveMinimum 0 */
+  lengthMm?: number;
+  /** @exclusiveMinimum 0 */
+  widthMm?: number;
+  /** @exclusiveMinimum 0 */
+  thicknessMm?: number;
+}
+
+/**
+ * @nullable
+ */
+export type InventoryBatchDimensions = {
+  /** @exclusiveMinimum 0 */
+  lengthMm?: number;
+  /** @exclusiveMinimum 0 */
+  widthMm?: number;
+  /** @exclusiveMinimum 0 */
+  thicknessMm?: number;
+} | null;
+
+export interface InventoryBatch {
+  id: string;
+  code: string;
+  kind: InventoryKind;
+  productName: string;
+  /** @nullable */
+  species?: string | null;
+  unit: InventoryUnit;
+  /** @minimum 0 */
+  quantity: number;
+  /**
+     * Recorded actual cost per unit; null means not recorded
+     * @minimum 0
+     * @nullable
+     */
+  unitCostRub: number | null;
+  /**
+     * Remaining recorded value of this batch
+     * @minimum 0
+     * @nullable
+     */
+  totalCostRub: number | null;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  moisture?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  targetMoisture: number | null;
+  /** @nullable */
+  dimensions?: InventoryBatchDimensions;
+  /** @nullable */
+  location?: string | null;
+  /** @nullable */
+  createdByOperationId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InventoryBatchInput {
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  idempotencyKey: string;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  code?: string;
+  kind: InventoryKind;
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  productName: string;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  species?: string | null;
+  unit: InventoryUnit;
+  /**
+     * @maximum 1000000000
+     * @exclusiveMinimum 0
+     */
+  quantity: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000
+     */
+  unitCostRub?: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  moisture?: number;
+  dimensions?: InventoryDimensions;
+  /** @maxLength 120 */
+  location?: string;
+  /** @maxLength 120 */
+  receivedBy?: string;
+  receivedAt?: string;
+}
+
+export interface SawingInput {
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  idempotencyKey: string;
+  sourceBatchId: string;
+  /**
+     * @maximum 1000000
+     * @exclusiveMinimum 0
+     */
+  inputM3: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  boardSharePercent: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  packagingSharePercent: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  sawdustSharePercent: number;
+  /**
+     * @maximum 2
+     * @exclusiveMinimum 0
+     */
+  sawdustTonnesPerM3: number;
+  /** @maxLength 120 */
+  operator?: string;
+  operationDate?: string;
+  /** @maxLength 1000 */
+  notes?: string;
+  /**
+     * @minimum 0
+     * @maximum 1000000000
+     */
+  materialsCostRub?: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000
+     */
+  laborCostRub?: number;
+}
+
+export interface DryingStartInput {
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  idempotencyKey: string;
+  sourceBatchId: string;
+  /**
+     * @maximum 1000000
+     * @exclusiveMinimum 0
+     */
+  inputM3: number;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  cameraId: string;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  startMoisture: number;
+  /**
+     * @maximum 100
+     * @exclusiveMinimum 0
+     */
+  targetMoisture: number;
+  /** @maxLength 120 */
+  operator?: string;
+  operationDate?: string;
+  plannedEndDate?: string;
+}
+
+export interface DryingCompleteInput {
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  idempotencyKey: string;
+  sourceBatchId: string;
+  /**
+     * @maximum 1000000
+     * @exclusiveMinimum 0
+     */
+  inputM3: number;
+  /**
+     * @maximum 1000000
+     * @exclusiveMinimum 0
+     */
+  outputM3: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  actualMoisture: number;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  location: string;
+  /** @maxLength 120 */
+  operator?: string;
+  operationDate?: string;
+  /** @maxLength 1000 */
+  materials?: string;
+  /** @maxLength 1000 */
+  defects?: string;
+  /**
+     * @minimum 0
+     * @maximum 1000
+     */
+  laborHours?: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000
+     */
+  materialsCostRub?: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000
+     */
+  laborCostRub?: number;
+}
+
+export interface DryingReadingInput {
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  idempotencyKey: string;
+  sourceBatchId: string;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  moisture: number;
+  /** @maxLength 120 */
+  operator?: string;
+  operationDate?: string;
+}
+
+export interface PalletProductionInput {
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  idempotencyKey: string;
+  sourceBatchId: string;
+  /**
+     * @maximum 1000000
+     * @exclusiveMinimum 0
+     */
+  inputM3: number;
+  /**
+     * @minimum 1
+     * @maximum 10000000
+     */
+  outputPieces: number;
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  productName?: string;
+  dimensions?: InventoryDimensions;
+  /** @maxLength 120 */
+  operator?: string;
+  operationDate?: string;
+  /** @maxLength 1000 */
+  materials?: string;
+  /** @maxLength 1000 */
+  defects?: string;
+  /**
+     * @minimum 0
+     * @maximum 1000
+     */
+  laborHours?: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000
+     */
+  materialsCostRub?: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000
+     */
+  laborCostRub?: number;
+}
+
+export interface PelletProductionInput {
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  idempotencyKey: string;
+  sourceBatchId: string;
+  /**
+     * @maximum 1000000
+     * @exclusiveMinimum 0
+     */
+  inputTonnes: number;
+  /**
+     * @maximum 1000000
+     * @exclusiveMinimum 0
+     */
+  outputTonnes: number;
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  productName?: string;
+  /** @maxLength 120 */
+  operator?: string;
+  operationDate?: string;
+  /** @maxLength 1000 */
+  materials?: string;
+  /** @maxLength 1000 */
+  defects?: string;
+  /**
+     * @minimum 0
+     * @maximum 1000
+     */
+  laborHours?: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000
+     */
+  materialsCostRub?: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000
+     */
+  laborCostRub?: number;
+}
+
+export interface InventoryMovement {
+  id: string;
+  operationId: string;
+  batchId: string;
+  quantityDelta: number;
+  unit: InventoryUnit;
+  /** @minimum 0 */
+  quantityAfter: number;
+  /**
+     * Actual value added to or removed from the batch
+     * @nullable
+     */
+  costDeltaRub?: number | null;
+  /**
+     * Remaining recorded value after this movement
+     * @nullable
+     */
+  costAfterRub?: number | null;
+  reason: string;
+  createdAt: string;
+}
+
+export interface OperationReceipt {
+  operationId: string;
+  idempotencyKey: string;
+  operationType: InventoryOperationType;
+  replayed: boolean;
+  outputs: InventoryBatch[];
+  movements: InventoryMovement[];
+}
+
+export type InventoryOperationRecordInputs = { [key: string]: unknown };
+
+export type InventoryOperationRecordResult = { [key: string]: unknown };
+
+export interface InventoryOperationRecord {
+  id: string;
+  idempotencyKey: string;
+  operationType: InventoryOperationType;
+  inputs: InventoryOperationRecordInputs;
+  result: InventoryOperationRecordResult;
+  createdAt: string;
+}
+
+export type InventoryBatchesResponse = InventoryBatch[];
+
+export type InventoryOperationsResponse = InventoryOperationRecord[];
+
+export interface OwnerInventorySummary {
+  kind: InventoryKind;
+  unit: InventoryUnit;
+  quantity: number;
+  /** Value only for batches with recorded costs */
+  knownValueRub: number;
+  /** Quantity whose cost has not been recorded */
+  unpricedQuantity: number;
+  batchCount: number;
+  pricedBatchCount: number;
+}
+
+export interface OwnerProductionSummary {
+  sawInputM3: number;
+  boardOutputM3: number;
+  packagingOutputM3: number;
+  sawdustOutputTonnes: number;
+  pelletInputTonnes: number;
+  pelletOutputTonnes: number;
+  /** Pellet output converted to sawdust-equivalent cubic metres where the source coefficient is known */
+  pelletEquivalentM3: number;
+  palletInputM3: number;
+  palletOutputPieces: number;
+  /** @nullable */
+  boardSharePercent: number | null;
+  /** @nullable */
+  packagingSharePercent: number | null;
+  /** @nullable */
+  sawdustSharePercent: number | null;
+  /** @nullable */
+  sawdustTonnesPerM3: number | null;
+  /** @nullable */
+  pelletYieldPercent: number | null;
+}
+
+export interface OwnerCostSummary {
+  /** Sum of current batch values with recorded costs */
+  currentStockValueRub: number;
+  activeBatchCount: number;
+  pricedBatchCount: number;
+  unpricedBatchCount: number;
+  recordedMaterialsCostRub: number;
+  recordedLaborCostRub: number;
+  /** Production operations with at least one unrecorded additional cost */
+  operationsMissingCostCount: number;
+}
+
+export interface OwnerSummary {
+  inventory: OwnerInventorySummary[];
+  production: OwnerProductionSummary;
+  costs: OwnerCostSummary;
+  updatedAt: string;
+}
+
+export interface BusinessCustomerInput {
+  /**
+     * @minLength 10
+     * @maxLength 12
+     */
+  inn: string;
+  /** @maxLength 9 */
+  kpp?: string;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  legalName: string;
+  /** @maxLength 300 */
+  legalAddress?: string;
+}
+
+export type BusinessCustomer = BusinessCustomerInput & {
+  id: string;
+  kpp: string;
+  legalAddress: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export interface BusinessInvoiceLineInput {
+  /**
+     * @minLength 1
+     * @maxLength 300
+     */
+  description: string;
+  /**
+     * @minLength 1
+     * @maxLength 20
+     */
+  unit: string;
+  /**
+     * @maximum 1000000
+     * @exclusiveMinimum 0
+     */
+  quantity: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000
+     */
+  unitPriceRub: number;
+}
+
+export type BusinessInvoiceLine = BusinessInvoiceLineInput & {
+  /** @minimum 0 */
+  lineTotalRub: number;
+};
+
+export type BusinessInvoiceInputVatMode = typeof BusinessInvoiceInputVatMode[keyof typeof BusinessInvoiceInputVatMode];
+
+
+export const BusinessInvoiceInputVatMode = {
+  none: 'none',
+  included: 'included',
+  added: 'added',
+} as const;
+
+export interface BusinessInvoiceInput {
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  idempotencyKey: string;
+  customer: BusinessCustomerInput;
+  invoiceDate: string;
+  /** @nullable */
+  dueDate?: string | null;
+  /**
+     * @maxLength 40
+     * @nullable
+     */
+  orderCode?: string | null;
+  /**
+     * @minItems 1
+     * @maxItems 50
+     */
+  lines: BusinessInvoiceLineInput[];
+  vatMode: BusinessInvoiceInputVatMode;
+  /**
+     * @maximum 100
+     * @exclusiveMinimum 0
+     * @nullable
+     */
+  vatRatePercent?: number | null;
+}
+
+export type BusinessInvoiceVatMode = typeof BusinessInvoiceVatMode[keyof typeof BusinessInvoiceVatMode];
+
+
+export const BusinessInvoiceVatMode = {
+  none: 'none',
+  included: 'included',
+  added: 'added',
+} as const;
+
+export interface BusinessInvoice {
+  id: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  /** @nullable */
+  dueDate: string | null;
+  /** @nullable */
+  orderCode: string | null;
+  customer: BusinessCustomer;
+  lines: BusinessInvoiceLine[];
+  /** @minimum 0 */
+  subtotalRub: number;
+  vatMode: BusinessInvoiceVatMode;
+  /** @nullable */
+  vatRatePercent: number | null;
+  /** @minimum 0 */
+  vatAmountRub: number;
+  /** @minimum 0 */
+  totalRub: number;
+  createdAt: string;
+}
+
+export type BusinessCustomersResponse = BusinessCustomer[];
+
+export type BusinessInvoicesResponse = BusinessInvoice[];
+
 export interface ErrorResponse {
   error: string;
 }
+
+export type ListBusinessCustomersParams = {
+  /**
+   * @minLength 10
+   * @maxLength 12
+   */
+  inn: string;
+};
+
+export type ListBusinessInvoicesParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type ListInventoryBatchesParams = {
+  kind?: InventoryKind;
+  /**
+   * @minimum 1
+   * @maximum 500
+   */
+  limit?: number;
+};
+
+export type ListInventoryOperationsParams = {
+  /**
+   * @minimum 1
+   * @maximum 500
+   */
+  limit?: number;
+};
 

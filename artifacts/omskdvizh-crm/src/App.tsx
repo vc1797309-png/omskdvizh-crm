@@ -12,6 +12,9 @@ import {
   useBookOsmkdvizhClass,
   useCancelOsmkdvizhBooking,
   useCheckinOsmkdvizhQr,
+  useDecideOsmkdvizhFreezeRequest,
+  useDecideOsmkdvizhMembershipPayment,
+  useDecideOsmkdvizhTrialRequest,
   useFreezeOsmkdvizhMembership,
   useGetOsmkdvizhConfig,
   useGetOsmkdvizhMemberQr,
@@ -28,11 +31,13 @@ import {
   Users, Wallet, X, UserRound, CircleAlert, Building2, ChartNoAxesCombined,
   BadgeCheck, CalendarClock, ScanLine, UserPlus, HeartHandshake, Trophy,
   CircleHelp, Snowflake, ClipboardList, LogOut, LockKeyhole,
+  Copy, Download,
 } from 'lucide-react';
 import { Link, Route, Switch, Router as WouterRouter } from 'wouter';
 import NotFound from '@/pages/not-found';
 import { StudentPortal } from './StudentPortal';
 import { MemberPrint } from './MemberPrint';
+import { QrCameraScanner } from './QrCameraScanner';
 import './index.css';
 
 type Role = 'student' | 'trainer' | 'reception' | 'owner';
@@ -42,6 +47,7 @@ type Member = {
   id: string; name: string; initials: string; phone: string; plan: string;
   remaining: number; total: number; expires: string; branch: string;
   membershipId?: string | null; freezeDaysLeft?: number;
+  lastVisitAt?: string | null; createdAt?: string;
 };
 type StudioClass = {
   id: string; title: string; type: string; day: string; time: string; duration: number;
@@ -51,16 +57,22 @@ type StudioClass = {
 type Booking = { id: string; classId: string; memberId: string; status: BookingStatus; created: number };
 type Attendance = { id: string; classId: string; memberId: string; status: AttendanceStatus; deducted: boolean };
 type Sale = { id: string; memberId: string; plan: string; price: number; date: string; direction: string; paymentStatus?: 'pending' | 'confirmed' | 'rejected' };
+type TrialRequest = {
+  id: string; classId: string; studentName: string; phone: string | null;
+  classTitle: string; startsAt: string; requestedAt: string;
+  provider: 'telegram' | 'vk'; status: 'pending' | 'contacted' | 'closed';
+};
 type DemoData = {
   members: Member[]; classes: StudioClass[]; bookings: Booking[];
-  attendance: Attendance[]; sales: Sale[]; freezeRequests: { id: string; memberId: string; days: number; date: string }[];
+  attendance: Attendance[]; sales: Sale[];
+  freezeRequests: { id: string; memberId: string; days: number; date: string; status?: 'pending' | 'approved' | 'rejected' }[];
+  trialRequests: TrialRequest[];
 };
 
 const queryClient = new QueryClient();
 const STORE_KEY = 'omskdvizh-stage1-demo-v1';
 const branches = ['Все филиалы', 'Центр · Ленина, 20', 'Левый берег · 70 лет Октября, 14'];
 const typeOptions = ['Все направления', 'Танцы', 'Фитнес', 'Единоборства', 'Бассейн'];
-const trainerRates: Record<string, number> = { 'Мария Соколова': 28000, 'Илья Орлов': 26000, 'Анна Миронова': 30000 };
 const plans = [
   { name: '8 занятий', count: 8, price: 4200, days: 45 },
   { name: '12 занятий', count: 12, price: 5700, days: 60 },
@@ -68,11 +80,28 @@ const plans = [
 ];
 
 const toISO = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-const todayISO = () => toISO(new Date());
+const omskDateKey = (date: Date) => {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Omsk', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+};
+const todayISO = () => omskDateKey(new Date());
 const shiftDate = (day: string, by: number) => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + by); return toISO(d); };
 const money = (n: number) => new Intl.NumberFormat('ru-RU').format(n) + ' ₽';
 const shortDate = (iso: string) => new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(new Date(`${iso}T12:00:00`));
 const weekdayLabel = (iso: string) => new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${iso}T12:00:00`));
+const dayDistance = (from: string, to: string) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86400000);
+const visitDay = (member: Member) => member.lastVisitAt ? omskDateKey(new Date(member.lastVisitAt)) : member.createdAt ? omskDateKey(new Date(member.createdAt)) : null;
+const retentionReason = (member: Member) => {
+  const expiryDays = dayDistance(todayISO(), member.expires);
+  const lastVisit = visitDay(member);
+  const daysSinceVisit = lastVisit ? dayDistance(lastVisit, todayISO()) : null;
+  if (member.remaining <= 1) return `Осталось занятий: ${member.remaining}`;
+  if (expiryDays < 0) return `Абонемент завершился ${Math.abs(expiryDays)} дн. назад`;
+  if (expiryDays <= 10) return `До окончания абонемента ${expiryDays} дн.`;
+  if (daysSinceVisit !== null && daysSinceVisit > 10) return `Нет посещений ${daysSinceVisit} дн.`;
+  return 'Плановый контакт';
+};
 
 function seedData(): DemoData {
   const today = todayISO();
@@ -92,13 +121,13 @@ function seedData(): DemoData {
     { id: 'c12', title: 'Здоровая спина', type: 'Фитнес', day: date(1), time: '20:15', duration: 50, branch: branches[2], room: 'Зал 2', trainer: 'Анна Миронова', capacity: 2, level: 'Любой уровень' },
   ];
   const members: Member[] = [
-    { id: 'm1', name: 'Алина Воронцова', initials: 'АВ', phone: '+7 913 640-28-16', plan: '12 занятий', remaining: 5, total: 12, expires: date(19), branch: branches[1] },
-    { id: 'm2', name: 'Егор Лебедев', initials: 'ЕЛ', phone: '+7 908 113-47-21', plan: '8 занятий', remaining: 1, total: 8, expires: date(5), branch: branches[1] },
-    { id: 'm3', name: 'Полина Яковлева', initials: 'ПЯ', phone: '+7 913 001-56-83', plan: '12 занятий', remaining: 7, total: 12, expires: date(28), branch: branches[2] },
-    { id: 'm4', name: 'Матвей Козлов', initials: 'МК', phone: '+7 904 673-20-14', plan: '8 занятий', remaining: 6, total: 8, expires: date(2), branch: branches[1] },
-    { id: 'm5', name: 'София Макарова', initials: 'СМ', phone: '+7 913 770-49-08', plan: 'Безлимит · 30 дней', remaining: 18, total: 30, expires: date(23), branch: branches[2] },
-    { id: 'm6', name: 'Тимур Ким', initials: 'ТК', phone: '+7 923 381-05-17', plan: '12 занятий', remaining: 0, total: 12, expires: date(-3), branch: branches[1] },
-    { id: 'm7', name: 'Дарья Белова', initials: 'ДБ', phone: '+7 913 255-71-09', plan: '8 занятий', remaining: 2, total: 8, expires: date(16), branch: branches[2] },
+    { id: 'm1', name: 'Алина Воронцова', initials: 'АВ', phone: '+7 913 640-28-16', plan: '12 занятий', remaining: 5, total: 12, expires: date(19), branch: branches[1], lastVisitAt: new Date(`${date(-2)}T12:00:00`).toISOString(), createdAt: new Date(`${date(-44)}T12:00:00`).toISOString() },
+    { id: 'm2', name: 'Егор Лебедев', initials: 'ЕЛ', phone: '+7 908 113-47-21', plan: '8 занятий', remaining: 1, total: 8, expires: date(5), branch: branches[1], lastVisitAt: new Date(`${date(-13)}T12:00:00`).toISOString(), createdAt: new Date(`${date(-42)}T12:00:00`).toISOString() },
+    { id: 'm3', name: 'Полина Яковлева', initials: 'ПЯ', phone: '+7 913 001-56-83', plan: '12 занятий', remaining: 7, total: 12, expires: date(28), branch: branches[2], lastVisitAt: new Date(`${date(-4)}T12:00:00`).toISOString(), createdAt: new Date(`${date(-39)}T12:00:00`).toISOString() },
+    { id: 'm4', name: 'Матвей Козлов', initials: 'МК', phone: '+7 904 673-20-14', plan: '8 занятий', remaining: 6, total: 8, expires: date(2), branch: branches[1], lastVisitAt: new Date(`${date(-1)}T12:00:00`).toISOString(), createdAt: new Date(`${date(-35)}T12:00:00`).toISOString() },
+    { id: 'm5', name: 'София Макарова', initials: 'СМ', phone: '+7 913 770-49-08', plan: 'Безлимит · 30 дней', remaining: 18, total: 30, expires: date(23), branch: branches[2], lastVisitAt: new Date(`${date(-18)}T12:00:00`).toISOString(), createdAt: new Date(`${date(-50)}T12:00:00`).toISOString() },
+    { id: 'm6', name: 'Тимур Ким', initials: 'ТК', phone: '+7 923 381-05-17', plan: '12 занятий', remaining: 0, total: 12, expires: date(-3), branch: branches[1], lastVisitAt: new Date(`${date(-20)}T12:00:00`).toISOString(), createdAt: new Date(`${date(-65)}T12:00:00`).toISOString() },
+    { id: 'm7', name: 'Дарья Белова', initials: 'ДБ', phone: '+7 913 255-71-09', plan: '8 занятий', remaining: 2, total: 8, expires: date(16), branch: branches[2], lastVisitAt: new Date(`${date(-12)}T12:00:00`).toISOString(), createdAt: new Date(`${date(-40)}T12:00:00`).toISOString() },
   ];
   const bookings: Booking[] = [
     { id: 'b1', classId: 'c1', memberId: 'm1', status: 'booked', created: 1 },
@@ -137,7 +166,7 @@ function seedData(): DemoData {
     { id: 's5', memberId: 'm5', plan: 'Безлимит · 30 дней', price: 7600, date: date(-1), direction: 'Бассейн' },
     { id: 's6', memberId: 'm7', plan: '8 занятий', price: 4200, date: date(-11), direction: 'Фитнес' },
   ];
-  return { members, classes, bookings, attendance, sales, freezeRequests: [] };
+  return { members, classes, bookings, attendance, sales, freezeRequests: [], trialRequests: [] };
 }
 
 function loadData(): DemoData {
@@ -145,7 +174,13 @@ function loadData(): DemoData {
     const saved = localStorage.getItem(STORE_KEY);
     if (saved) {
       const parsed = JSON.parse(saved) as DemoData;
-      if (parsed.members?.length && parsed.classes?.length && parsed.bookings && parsed.attendance && parsed.sales) return parsed;
+      if (parsed.members?.length && parsed.classes?.length && parsed.bookings && parsed.attendance && parsed.sales) {
+        return {
+          ...parsed,
+          freezeRequests: parsed.freezeRequests ?? [],
+          trialRequests: parsed.trialRequests ?? [],
+        };
+      }
     }
   } catch { /* A malformed local demo is replaced with fresh sample records. */ }
   return seedData();
@@ -166,6 +201,7 @@ function Dashboard() {
   const [authError, setAuthError] = useState('');
   const [branchFilter, setBranchFilter] = useState('Все филиалы');
   const [typeFilter, setTypeFilter] = useState('Все направления');
+  const [trainerFilter, setTrainerFilter] = useState('Все тренеры');
   const [weekOffset, setWeekOffset] = useState(0);
   const [freezeDays, setFreezeDays] = useState('7');
   const [selectedPlan, setSelectedPlan] = useState('12 занятий');
@@ -206,6 +242,9 @@ function Dashboard() {
   const qrCheckinMutation = useCheckinOsmkdvizhQr();
   const saleMutation = useSellOsmkdvizhMembership();
   const freezeMutation = useFreezeOsmkdvizhMembership();
+  const paymentDecisionMutation = useDecideOsmkdvizhMembershipPayment();
+  const freezeDecisionMutation = useDecideOsmkdvizhFreezeRequest();
+  const trialDecisionMutation = useDecideOsmkdvizhTrialRequest();
   const currentMember = data.members.find((m) => m.id === 'm1') || data.members[0];
   const serverStateReady = Boolean(serverStateQuery.data);
   const currentQrQuery = useGetOsmkdvizhMemberQr(currentMember?.id ?? '', {
@@ -216,15 +255,6 @@ function Dashboard() {
       refetchInterval: 15000,
     },
   });
-  const checkinQrQuery = useGetOsmkdvizhMemberQr(checkinMember, {
-    query: {
-      enabled: databaseMode && staffAuthenticated && serverStateReady && role === 'trainer' && Boolean(checkinMember),
-      queryKey: getGetOsmkdvizhMemberQrQueryKey(checkinMember),
-      retry: false,
-      refetchInterval: 15000,
-    },
-  });
-
   useEffect(() => {
     if (!databaseMode || !staffAuthenticated) {
       localStorage.setItem(STORE_KEY, JSON.stringify(data));
@@ -317,7 +347,8 @@ function Dashboard() {
     .filter((c) => c.day >= shiftDate(todayISO(), weekOffset))
     .filter((c) => branchFilter === 'Все филиалы' || c.branch === branchFilter)
     .filter((c) => typeFilter === 'Все направления' || c.type === typeFilter)
-    .sort((a, b) => a.day.localeCompare(b.day) || a.time.localeCompare(b.time)), [data.classes, branchFilter, typeFilter, weekOffset]);
+    .filter((c) => trainerFilter === 'Все тренеры' || c.trainer === trainerFilter)
+    .sort((a, b) => a.day.localeCompare(b.day) || a.time.localeCompare(b.time)), [data.classes, branchFilter, typeFilter, trainerFilter, weekOffset]);
 
   const updateAttendance = (attendanceId: string, status: AttendanceStatus) => {
     const record = data.attendance.find((a) => a.id === attendanceId);
@@ -380,10 +411,29 @@ function Dashboard() {
     notify(booking.status === 'booked' ? 'Запись отменена · место передано следующему' : 'Вы вышли из листа ожидания');
   };
 
-  const confirmCheckin = () => {
+  const markDemoCheckin = (memberId: string) => {
+    const existing = data.attendance.find((a) => a.classId === checkinClass && a.memberId === memberId);
+    if (existing?.status === 'attended') { notify('Посещение уже учтено · повторного списания нет'); setDialog(null); return; }
+    if (existing?.status === 'no-show') { notify('Участник уже отмечен как пропустивший занятие'); setDialog(null); return; }
+    const member = memberById(memberId);
+    if (!member || member.remaining < 1) { notify('На абонементе нет занятий для списания'); return; }
+    const attendance = [...data.attendance];
+    if (existing) attendance.splice(attendance.indexOf(existing), 1, { ...existing, status: 'attended', deducted: true });
+    else attendance.push({ id: `a-${Date.now()}`, classId: checkinClass, memberId, status: 'attended', deducted: true });
+    const bookings = [...data.bookings];
+    const booking = bookings.find((item) => item.classId === checkinClass && item.memberId === memberId);
+    if (booking) booking.status = 'attended';
+    else bookings.push({ id: `walkin-${Date.now()}`, classId: checkinClass, memberId, status: 'attended', created: Date.now() });
+    const members = data.members.map((item) => item.id === memberId
+      ? { ...item, remaining: Math.max(0, item.remaining - 1), lastVisitAt: new Date().toISOString() }
+      : item);
+    setData({ ...data, attendance, bookings, members });
+    setDialog(null);
+    notify('QR проверен · посещение списано один раз');
+  };
+
+  const handleScannedQr = (payload: string) => {
     if (databaseMode && staffAuthenticated) {
-      const payload = checkinQrQuery.data?.payload;
-      if (!payload) { notify('Подождите, пока сервер подготовит QR-пропуск'); return; }
       qrCheckinMutation.mutate({ data: { classId: checkinClass, payload } }, {
         onSuccess: (result) => {
           refreshServerState();
@@ -394,18 +444,27 @@ function Dashboard() {
       });
       return;
     }
-    const existing = data.attendance.find((a) => a.classId === checkinClass && a.memberId === checkinMember);
-    if (existing?.status === 'attended') { notify('Посещение уже учтено · повторного списания нет'); setDialog(null); return; }
-    if (existing?.status === 'no-show') { notify('Участник уже отмечен как пропустивший занятие'); setDialog(null); return; }
-    const member = memberById(checkinMember);
-    if (!member || member.remaining < 1) { notify('На абонементе нет занятий для списания'); return; }
-    let attendance = [...data.attendance];
-    if (existing) attendance = attendance.map((a) => a.id === existing.id ? { ...a, status: 'attended', deducted: true } : a);
-    else attendance.push({ id: `a-${Date.now()}`, classId: checkinClass, memberId: checkinMember, status: 'attended', deducted: true });
-    const members = data.members.map((m) => m.id === checkinMember ? { ...m, remaining: Math.max(0, m.remaining - 1) } : m);
-    setData({ ...data, attendance, members });
-    setDialog(null);
-    notify('QR-проверка пройдена · посещение списано один раз');
+    const [prefix, mode, memberId, tickValue] = payload.split('|');
+    const currentTick = Math.floor(Date.now() / 30000);
+    const scannedTick = Number(tickValue);
+    if (prefix !== 'OMSKDVIZH' || mode !== 'DEMO' || !Number.isInteger(scannedTick) || scannedTick < currentTick - 1 || scannedTick > currentTick) {
+      notify('Демо-QR недействителен или уже истёк');
+      return;
+    }
+    if (!memberById(memberId)) {
+      notify('В демо-данных нет ученика из этого QR');
+      return;
+    }
+    setCheckinMember(memberId);
+    markDemoCheckin(memberId);
+  };
+
+  const confirmCheckin = () => {
+    if (databaseMode && staffAuthenticated) {
+      notify('Для отметки отсканируйте подписанный QR ученика камерой');
+      return;
+    }
+    markDemoCheckin(checkinMember);
   };
 
   const applyFreeze = () => {
@@ -469,6 +528,82 @@ function Dashboard() {
     notify(`Демо-абонемент добавлен · платежа не было`);
   };
 
+  const decidePayment = (sale: Sale, status: 'confirmed' | 'rejected') => {
+    if (databaseMode && staffAuthenticated) {
+      paymentDecisionMutation.mutate({ membershipId: sale.id, data: { status } }, {
+        onSuccess: () => {
+          refreshServerState();
+          notify(status === 'confirmed' ? 'Оплата подтверждена вручную' : 'Оплата отклонена');
+        },
+        onError: (error) => notify(explainApiError(error)),
+      });
+      return;
+    }
+    setData({ ...data, sales: data.sales.map((item) => item.id === sale.id ? { ...item, paymentStatus: status } : item) });
+    notify(status === 'confirmed' ? 'Демо-оплата подтверждена' : 'Демо-оплата отклонена');
+  };
+
+  const decideFreeze = (requestId: string, status: 'approved' | 'rejected') => {
+    if (databaseMode && staffAuthenticated) {
+      freezeDecisionMutation.mutate({ requestId, data: { status } }, {
+        onSuccess: () => {
+          refreshServerState();
+          notify(status === 'approved' ? 'Заморозка одобрена' : 'В запросе на заморозку отказано');
+        },
+        onError: (error) => notify(explainApiError(error)),
+      });
+      return;
+    }
+    setData({ ...data, freezeRequests: data.freezeRequests.map((request) => request.id === requestId ? { ...request, status } : request) });
+    notify(status === 'approved' ? 'Демо-заморозка одобрена' : 'Демо-запрос отклонён');
+  };
+
+  const decideTrial = (requestId: string, status: 'contacted' | 'closed') => {
+    if (databaseMode && staffAuthenticated) {
+      trialDecisionMutation.mutate({ requestId, data: { status } }, {
+        onSuccess: () => {
+          refreshServerState();
+          notify(status === 'contacted' ? 'Заявка отмечена как обработанная' : 'Заявка закрыта');
+        },
+        onError: (error) => notify(explainApiError(error)),
+      });
+      return;
+    }
+    setData({ ...data, trialRequests: data.trialRequests.map((request) => request.id === requestId ? { ...request, status } : request) });
+  };
+
+  const copyRetentionReminder = async (member: Member) => {
+    const message = `Здравствуйте, ${member.name.split(/\s+/)[0]}! Мы заметили, что вас давно не было на занятиях. Если хотите вернуться, ответьте нам — поможем выбрать удобное время.`;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard API недоступен');
+      await navigator.clipboard.writeText(message);
+      notify(`Текст напоминания для ${member.name} скопирован`);
+    } catch {
+      window.prompt('Скопируйте готовый текст напоминания', message);
+    }
+  };
+
+  const downloadPayrollCsv = () => {
+    const protect = (value: string | number) => {
+      const raw = String(value);
+      const safe = /^[\s]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const rows: (string | number)[][] = [
+      ['ОмскДвиж · ведомость тренеров', `Период: ${reportMonth} · по ${todayISO()}`],
+      ['Тренер', 'Проведено занятий', 'Отмечено посещений', 'База', 'Бонус', 'Итого'],
+      ...payroll.map((item) => [item.trainer, item.classes, item.rosterSize, item.base, item.bonus, item.total]),
+    ];
+    const csv = `\uFEFF${rows.map((row) => row.map(protect).join(';')).join('\r\n')}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `omskdvizh-payroll-${reportMonth}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    notify('Ведомость тренеров скачана');
+  };
+
   const roleNav: { id: Role; label: string; icon: typeof UserRound }[] = [
     { id: 'student', label: 'Кабинет ученика', icon: UserRound },
     { id: 'trainer', label: 'Рабочее место тренера', icon: Dumbbell },
@@ -484,27 +619,36 @@ function Dashboard() {
   }[role];
 
   const reportableSales = data.sales.filter((sale) => !databaseMode || !staffAuthenticated || sale.paymentStatus === 'confirmed');
-  const monthSales = reportableSales.filter((s) => s.date.slice(0, 7) === todayISO().slice(0, 7));
+  const reportMonth = todayISO().slice(0, 7);
+  const monthSales = reportableSales.filter((s) => s.date.slice(0, 7) === reportMonth);
   const revenue = monthSales.reduce((sum, s) => sum + s.price, 0);
   const avgCheck = monthSales.length ? Math.round(revenue / monthSales.length) : 0;
-  const retention = data.members.filter((m) => m.remaining <= 1 || (new Date(`${m.expires}T12:00:00`).getTime() - new Date(`${todayISO()}T12:00:00`).getTime()) / 86400000 <= 10);
+  const retention = data.members.filter((member) => {
+    const expiryDays = dayDistance(todayISO(), member.expires);
+    const lastVisit = visitDay(member);
+    const daysSinceVisit = lastVisit ? dayDistance(lastVisit, todayISO()) : null;
+    return member.remaining <= 1 || expiryDays <= 10 || (daysSinceVisit !== null && daysSinceVisit > 10);
+  });
   const todayClasses = data.classes.filter((c) => c.day === todayISO()).sort((a, b) => a.time.localeCompare(b.time));
-  const payroll = databaseMode && staffAuthenticated
-    ? [...new Set(data.classes.map((studioClass) => studioClass.trainer))].map((trainer) => {
-        const trainerClasses = data.classes.filter((studioClass) => studioClass.trainer === trainer && studioClass.day.slice(0, 7) === todayISO().slice(0, 7));
-        const base = trainerClasses.reduce((sum, studioClass) => sum + (studioClass.trainerBaseRate ?? 800), 0);
-        const rosterSize = trainerClasses.reduce((sum, studioClass) => sum + data.attendance.filter((entry) => entry.classId === studioClass.id && entry.status === 'attended').length, 0);
-        const bonus = trainerClasses.reduce((sum, studioClass) => {
-          const attended = data.attendance.filter((entry) => entry.classId === studioClass.id && entry.status === 'attended').length;
-          return sum + Math.max(0, attended - 5) * (studioClass.trainerPerStudentBonus ?? 100);
-        }, 0);
-        return { trainer, base, rosterSize, bonus, total: base + bonus };
-      })
-    : Object.entries(trainerRates).map(([trainer, base]) => {
-        const rosterSize = data.attendance.filter((a) => classById(a.classId)?.trainer === trainer && a.status === 'attended').length;
-        const bonus = Math.max(0, rosterSize - 5) * 350;
-        return { trainer, base, rosterSize, bonus, total: base + bonus };
-      });
+  const finishedMonthClasses = data.classes.filter((studioClass) => {
+    if (studioClass.day.slice(0, 7) !== reportMonth) return false;
+    const now = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Omsk', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+    return studioClass.day < todayISO() || (studioClass.day === todayISO() && studioClass.time <= now);
+  });
+  const payroll = [...new Set(data.classes.map((studioClass) => studioClass.trainer))].map((trainer) => {
+    const trainerClasses = finishedMonthClasses.filter((studioClass) => studioClass.trainer === trainer);
+    const base = trainerClasses.reduce((sum, studioClass) => sum + (studioClass.trainerBaseRate ?? 800), 0);
+    const rosterSize = trainerClasses.reduce((sum, studioClass) => sum + data.attendance.filter((entry) => entry.classId === studioClass.id && entry.status === 'attended').length, 0);
+    const bonus = trainerClasses.reduce((sum, studioClass) => {
+      const attended = data.attendance.filter((entry) => entry.classId === studioClass.id && entry.status === 'attended').length;
+      return sum + Math.max(0, attended - 5) * (studioClass.trainerPerStudentBonus ?? 100);
+    }, 0);
+    return { trainer, classes: trainerClasses.length, base, rosterSize, bonus, total: base + bonus };
+  });
+  const pendingPayments = data.sales.filter((sale) => sale.paymentStatus === 'pending');
+  const pendingFreezes = data.freezeRequests.filter((request) => (request.status ?? 'pending') === 'pending');
+  const openTrials = data.trialRequests.filter((request) => request.status !== 'closed');
+  const reviewCount = pendingPayments.length + pendingFreezes.length + openTrials.length;
   const directions = typeOptions.slice(1).map((direction) => ({ direction, total: reportableSales.filter((s) => s.direction === direction).length }));
   const maxDirection = Math.max(1, ...directions.map((d) => d.total));
   const qrPayload = `OMSKDVIZH|DEMO|${currentMember.id}|${qrTick}`;
@@ -533,7 +677,7 @@ function Dashboard() {
         </nav>
         <div className="sidebar-bottom">
           <div className="side-location"><MapPin size={14} /><span>Омск · 2 филиала</span><ChevronDown size={13} /></div>
-          <div className="demo-note"><strong>{staffAuthenticated ? 'Подключена база' : 'Демо-режим'}</strong>{staffAuthenticated ? 'Рабочие роли используют PostgreSQL. Кабинет ученика остаётся локальным до Telegram-входа.' : databaseMode ? 'Кабинет ученика хранится в этом браузере. Для рабочих ролей нужен пароль сотрудника.' : 'Данные сохраняются в этом браузере. Серверные роли и интеграции не подключены.'}</div>
+          <div className="demo-note"><strong>{staffAuthenticated ? 'Подключена база' : 'Демо-режим'}</strong>{staffAuthenticated ? 'Рабочие роли используют PostgreSQL. Telegram/VK-вход и внешние уведомления не подключены.' : databaseMode ? 'Для рабочих ролей нужен пароль сотрудника. Публичное расписание не раскрывает личные данные.' : 'Данные сохраняются в этом браузере. Серверные роли и внешние интеграции не подключены.'}</div>
         </div>
       </aside>
 
@@ -571,14 +715,15 @@ function Dashboard() {
                         : <span className="section-meta">{currentQrQuery.isError ? 'Не удалось получить подписанный пропуск' : 'Создаём короткоживущий пропуск…'}</span>
                       : <QRCodeSVG value={qrPayload} size={140} level="M" includeMargin={false} fgColor="#1e1b4b" />}
                   </div>
-                  <div className="qr-caption">{currentMember.name}</div><div className="qr-help">{databaseMode && staffAuthenticated ? 'Подписанный QR обновляется автоматически и проверяется сервером.' : 'Демо-код. До подключения входа ученика он не проходит серверную проверку.'}</div>
+                  <div className="qr-caption">{currentMember.name}</div><div className="qr-help">{databaseMode && staffAuthenticated ? 'Подписанный QR обновляется автоматически и проверяется сервером.' : 'Тестовый QR локального демо; серверная проверка отключена вместе с внешним входом.'}</div>
                 </section>
               </div>
               <section className="card" style={{ marginTop: 17 }}>
-                <div className="section-head"><div><h2>Расписание студии</h2><div className="section-meta" style={{ marginTop: 5 }}>Выберите филиал и направление — свободные места обновляются сразу</div></div><div className="month-strip"><button className="btn-icon" aria-label="Предыдущие занятия" onClick={() => setWeekOffset(Math.max(0, weekOffset - 1))} data-testid="button-schedule-back"><ArrowDownRight size={14} /></button><span>{weekOffset === 0 ? 'Ближайшие дни' : `С ${shortDate(shiftDate(todayISO(), weekOffset))}`}</span><button className="btn-icon" aria-label="Следующие занятия" onClick={() => setWeekOffset(Math.min(5, weekOffset + 1))} data-testid="button-schedule-forward"><ArrowUpRight size={14} /></button></div></div>
+                <div className="section-head"><div><h2>Расписание студии</h2><div className="section-meta" style={{ marginTop: 5 }}>Выберите филиал, направление и тренера — места обновляются сразу</div></div><div className="month-strip"><button className="btn-icon" aria-label="Предыдущие занятия" onClick={() => setWeekOffset(Math.max(0, weekOffset - 1))} data-testid="button-schedule-back"><ArrowDownRight size={14} /></button><span>{weekOffset === 0 ? 'Ближайшие дни' : `С ${shortDate(shiftDate(todayISO(), weekOffset))}`}</span><button className="btn-icon" aria-label="Следующие занятия" onClick={() => setWeekOffset(Math.min(5, weekOffset + 1))} data-testid="button-schedule-forward"><ArrowUpRight size={14} /></button></div></div>
                 <div className="filters">
                   <select className="select" value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)} aria-label="Фильтр по филиалу" data-testid="select-branch-filter">{branches.map((b) => <option key={b}>{b}</option>)}</select>
                   <select className="select" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Фильтр по направлению" data-testid="select-direction-filter">{typeOptions.map((t) => <option key={t}>{t}</option>)}</select>
+                  <select className="select" value={trainerFilter} onChange={(e) => setTrainerFilter(e.target.value)} aria-label="Фильтр по тренеру" data-testid="select-trainer-filter"><option>Все тренеры</option>{[...new Set(data.classes.map((studioClass) => studioClass.trainer))].sort().map((trainer) => <option key={trainer}>{trainer}</option>)}</select>
                 </div>
                 <div className="schedule-list">
                   {filteredClasses.length ? filteredClasses.map((c) => {
@@ -600,7 +745,7 @@ function Dashboard() {
                   }) : <div className="empty-state"><strong>Под такие фильтры занятий нет</strong>Измените филиал, направление или период.</div>}
                 </div>
               </section>
-              <div className="inline-notice notice-lime" style={{ marginTop: 14 }}><CircleHelp size={13} style={{ verticalAlign: 'middle', marginRight: 6 }} />{staffAuthenticated ? 'Изменения этого рабочего сеанса сохраняются в PostgreSQL. Вход ученика и уведомления Telegram появятся на этапе 3.' : 'Кабинет ученика пока работает локально. Безопасная запись в общей базе подключится вместе со входом через Telegram на этапе 3.'}</div>
+              <div className="inline-notice notice-lime" style={{ marginTop: 14 }}><CircleHelp size={13} style={{ verticalAlign: 'middle', marginRight: 6 }} />{staffAuthenticated ? 'Рабочие изменения сохраняются в PostgreSQL. Вход через Telegram/VK и уведомления намеренно оставлены отключёнными.' : 'Это локальное демо. Публичное расписание доступно отдельно; персональная запись требует проверенного входа, который пока не подключён.'}</div>
             </>
           )}
 
@@ -610,7 +755,7 @@ function Dashboard() {
                 <Metric label="Групп сегодня" value={todayClasses.length} detail="по двум филиалам" icon={CalendarDays} />
                 <Metric label="В списках" value={data.attendance.filter((a) => classById(a.classId)?.day === todayISO()).length} detail="ученики на сегодня" icon={Users} />
                 <Metric label="Отмечено" value={data.attendance.filter((a) => classById(a.classId)?.day === todayISO() && a.status === 'attended').length} detail="посещения" icon={CheckCircle2} />
-                <Metric label="QR-проверка" value={staffAuthenticated ? 'защищена' : 'демо'} detail={staffAuthenticated ? 'подписанный пропуск · сервер' : 'симуляция без камеры'} icon={QrCode} lime />
+                <Metric label="QR-проверка" value={staffAuthenticated ? 'защищена' : 'демо'} detail={staffAuthenticated ? 'камера · подпись проверяет сервер' : 'камера · локальный демо-код'} icon={QrCode} lime />
               </div>
               <div className="section-head"><div><h2>Мои группы · сегодня</h2><div className="section-meta" style={{ marginTop: 5 }}>Отметьте явку одним касанием; повторное списание защищено</div></div><button className="btn btn-primary" onClick={() => setDialog('checkin')} data-testid="button-open-qr-checkin"><ScanLine size={15} />{staffAuthenticated ? 'Проверить QR' : 'QR-проверка · демо'}</button></div>
               {todayClasses.map((c) => {
@@ -631,13 +776,27 @@ function Dashboard() {
               <div className="grid metric-grid">
                 <Metric label="Продажи за месяц" value={money(revenue)} detail={`${monthSales.length} абонементов ${staffAuthenticated ? 'в базе' : 'в демо'}`} icon={Wallet} lime />
                 <Metric label="Средний чек" value={money(avgCheck)} detail="по продажам текущего месяца" icon={Activity} />
-                <Metric label="Нужно связаться" value={retention.length} detail="1 занятие или ≤10 дней" icon={HeartHandshake} />
+                <Metric label="Нужно связаться" value={retention.length} detail="остаток, срок или нет визитов 10+ дней" icon={HeartHandshake} />
                 <Metric label="Активных абонементов" value={data.members.filter((m) => m.remaining > 0).length} detail={staffAuthenticated ? 'сохранено в базе' : 'демо-клиенты'} icon={BadgeCheck} />
               </div>
+              <section className="card" style={{ marginTop: 17 }} data-testid="section-review-queue">
+                <div className="section-head"><div><h2>Очередь решений</h2><div className="section-meta" style={{ marginTop: 5 }}>Ресепшен вручную обрабатывает оплаты, заморозки и пробные заявки</div></div><span className={`pill ${reviewCount ? 'pill-amber' : 'pill-green'}`}>{reviewCount} ожидают</span></div>
+                <div className="review-lanes">
+                  <div className="review-lane"><h3>Оплаты · {pendingPayments.length}</h3>
+                    {pendingPayments.length ? pendingPayments.map((sale) => <div className="review-row" key={sale.id}><strong>{memberById(sale.memberId)?.name ?? 'Новый клиент'}</strong><span>{sale.plan} · {money(sale.price)} · {sale.date}</span><div className="review-row-actions"><button className="btn btn-lime btn-small" onClick={() => decidePayment(sale, 'confirmed')} disabled={paymentDecisionMutation.isPending}><Check size={11} />Подтвердить</button><button className="btn btn-quiet btn-small" onClick={() => decidePayment(sale, 'rejected')} disabled={paymentDecisionMutation.isPending}>Отклонить</button></div></div>) : <div className="section-meta">Нет оплат, ожидающих решения.</div>}
+                  </div>
+                  <div className="review-lane"><h3>Заморозки · {pendingFreezes.length}</h3>
+                    {pendingFreezes.length ? pendingFreezes.map((request) => <div className="review-row" key={request.id}><strong>{memberById(request.memberId)?.name ?? 'Ученик'}</strong><span>{request.days} дн. · запрос от {request.date.slice(0, 10)}</span><div className="review-row-actions"><button className="btn btn-lime btn-small" onClick={() => decideFreeze(request.id, 'approved')} disabled={freezeDecisionMutation.isPending}><Check size={11} />Одобрить</button><button className="btn btn-quiet btn-small" onClick={() => decideFreeze(request.id, 'rejected')} disabled={freezeDecisionMutation.isPending}>Отказать</button></div></div>) : <div className="section-meta">Нет запросов на заморозку.</div>}
+                  </div>
+                  <div className="review-lane"><h3>Пробные занятия · {openTrials.length}</h3>
+                    {openTrials.length ? openTrials.map((request) => <div className="review-row" key={request.id}><strong>{request.studentName} · {request.phone || 'телефон не указан'}</strong><span>{request.classTitle} · {new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Omsk' }).format(new Date(request.startsAt))} · {request.provider === 'vk' ? 'VK' : 'Telegram'}</span><div className="review-row-actions">{request.status === 'pending' && <button className="btn btn-lime btn-small" onClick={() => decideTrial(request.id, 'contacted')} disabled={trialDecisionMutation.isPending}><Check size={11} />Связались</button>}<button className="btn btn-quiet btn-small" onClick={() => decideTrial(request.id, 'closed')} disabled={trialDecisionMutation.isPending}>Закрыть</button></div></div>) : <div className="section-meta">Нет заявок на пробное.</div>}
+                  </div>
+                </div>
+              </section>
               <div className="grid two-col">
                 <section className="card">
                   <div className="section-head"><div><h2>Радар удержания</h2><div className="section-meta" style={{ marginTop: 5 }}>Подсказка для команды, не автоматическое сообщение</div></div><span className="pill pill-amber"><CircleAlert size={11} />{retention.length} клиента</span></div>
-                  {retention.length ? retention.map((m) => <div className="retention-item" key={m.id} data-testid={`retention-member-${m.id}`}><div className="retention-alert"><CalendarClock size={15} /></div><div style={{ flex: 1 }}><div className="retention-name">{m.name}</div><div className="retention-sub">{m.remaining <= 1 ? `Осталось занятий: ${m.remaining}` : `Абонемент истекает ${shortDate(m.expires)}`} · {m.branch.split(' · ')[0]}</div></div><button className="btn btn-quiet btn-small" onClick={() => notify(`Карточка ${m.name} открыта в демо`)} data-testid={`button-retention-${m.id}`}>Карточка</button></div>) : <Empty title="Все в ритме" description="Клиентов с критичным остатком пока нет." />}
+                  {retention.length ? retention.map((m) => { const lastVisit = visitDay(m); return <div className="retention-item" key={m.id} data-testid={`retention-member-${m.id}`}><div className="retention-alert"><CalendarClock size={15} /></div><div style={{ flex: 1 }}><div className="retention-name">{m.name}</div><div className="retention-sub">{retentionReason(m)} · {m.branch.split(' · ')[0]}{lastVisit ? ` · визит ${shortDate(lastVisit)}` : ' · дата визита неизвестна'}</div><div className="retention-sub">{m.phone}</div></div><button className="btn btn-quiet btn-small" onClick={() => void copyRetentionReminder(m)} data-testid={`button-retention-${m.id}`}><Copy size={11} />Скопировать текст</button></div>; }) : <Empty title="Все в ритме" description="Клиентов с критичным остатком пока нет." />}
                   <div className="inline-notice" style={{ marginTop: 15 }}>Звонки, SMS и Telegram-сообщения не отправляются: интеграции сервера в этой демо-версии нет.</div>
                 </section>
                 <section className="card">
@@ -673,10 +832,12 @@ function Dashboard() {
                 </section>
               </div>
               <section className="card" style={{ marginTop: 17 }}>
-                <div className="section-head"><div><h2>Расчёт тренерских выплат</h2><div className="section-meta" style={{ marginTop: 5 }}>{staffAuthenticated ? 'Ставка за занятие + бонус из параметров класса за каждого ученика сверх пяти.' : 'Базовая ставка + 350 ₽ за каждого ученика сверх пяти посещений.'}</div></div><span className="pill pill-indigo"><ClipboardList size={11} />{staffAuthenticated ? 'Расчёт по базе' : 'Демо-расчёт'}</span></div>
-                <div className="payroll-row head"><span>Тренер</span><span>Ставка</span><span>Бонус</span><span>Итого</span></div>
-                {payroll.map((p) => <div className="payroll-row" key={p.trainer} data-testid={`payroll-${p.trainer}`}><strong>{p.trainer}</strong><span>{money(p.base)}</span><span>{p.rosterSize > 5 ? money(p.bonus) : '—'}</span><strong>{money(p.total)}</strong></div>)}
-                <div className="inline-notice" style={{ marginTop: 14 }}>Число учеников считается по отмеченным посещениям в этой демо-базе. Ведомость не является документом для выплаты.</div>
+                <div className="section-head"><div><h2>Расчёт тренерских выплат</h2><div className="section-meta" style={{ marginTop: 5 }}>Только прошедшие занятия месяца · ставка за каждое занятие + бонус за каждого отмеченного ученика сверх пяти в группе.</div></div><div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}><span className="pill pill-indigo"><ClipboardList size={11} />{reportMonth}</span><button className="btn btn-quiet btn-small" onClick={downloadPayrollCsv} data-testid="button-download-payroll"><Download size={12} />CSV</button></div></div>
+                <div className="payroll-table">
+                  <div className="payroll-row head"><span>Тренер</span><span>Занятий</span><span>Посещений</span><span>База</span><span>Бонус</span><span>Итого</span></div>
+                  {payroll.map((p) => <div className="payroll-row" key={p.trainer} data-testid={`payroll-${p.trainer}`}><strong>{p.trainer}</strong><span>{p.classes}</span><span>{p.rosterSize}</span><span>{money(p.base)}</span><span>{p.bonus ? money(p.bonus) : '—'}</span><strong>{money(p.total)}</strong></div>)}
+                </div>
+                <div className="inline-notice" style={{ marginTop: 14 }}>Месячная ведомость фиксирует только занятия, завершившиеся к текущему времени в часовом поясе Омска. CSV выгружается с защитой от формул; это расчёт, не платёжный документ.</div>
               </section>
             </>
           )}
@@ -716,12 +877,13 @@ function Dashboard() {
         </form>
       </Dialog>}
 
-      {dialog === 'checkin' && <Dialog title={staffAuthenticated ? 'Проверка подписанного QR' : 'QR-проверка · демо'} subtitle={staffAuthenticated ? 'Сервер проверит короткоживущий QR для выбранного ученика. Камера в этом этапе не подключена.' : 'Симулируйте результат проверки пропуска. Камера и настоящий сканер не используются.'} close={() => setDialog(null)}>
+      {dialog === 'checkin' && <Dialog title={staffAuthenticated ? 'Сканировать QR-пропуск' : 'QR-проверка · демо'} subtitle={staffAuthenticated ? 'Отсканируйте QR из кабинета ученика. Сервер проверит подпись, срок действия, абонемент и повторное списание.' : 'Сканируйте локальный демо-код или отметьте выбранного ученика вручную.'} close={() => setDialog(null)}>
         <div className="form-grid">
           <div className="form-field"><label htmlFor="checkin-class">Занятие</label><select className="select" id="checkin-class" value={checkinClass} onChange={(e) => setCheckinClass(e.target.value)} data-testid="select-checkin-class">{todayClasses.map((c) => <option key={c.id} value={c.id}>{c.time} · {c.title}</option>)}</select></div>
-          <div className="form-field"><label htmlFor="checkin-member">Ученик</label><select className="select" id="checkin-member" value={checkinMember} onChange={(e) => setCheckinMember(e.target.value)} data-testid="select-checkin-member">{data.members.map((m) => <option key={m.id} value={m.id}>{m.name} · {m.remaining} занятий</option>)}</select></div>
+          {!staffAuthenticated && <div className="form-field"><label htmlFor="checkin-member">Ученик · запасной демо-вариант</label><select className="select" id="checkin-member" value={checkinMember} onChange={(e) => setCheckinMember(e.target.value)} data-testid="select-checkin-member">{data.members.map((m) => <option key={m.id} value={m.id}>{m.name} · {m.remaining} занятий</option>)}</select></div>}
         </div>
-        <div className="form-actions"><button className="btn btn-quiet" onClick={() => setDialog(null)} data-testid="button-cancel-checkin">Отмена</button><button className="btn btn-primary" onClick={confirmCheckin} disabled={qrCheckinMutation.isPending || (staffAuthenticated && !checkinQrQuery.data?.payload)} data-testid="button-confirm-checkin"><QrCode size={14} />{qrCheckinMutation.isPending ? 'Проверяем…' : 'Подтвердить отметку'}</button></div>
+        {todayClasses.length ? <QrCameraScanner onScan={handleScannedQr} /> : <div className="inline-notice">На сегодня нет занятий для отметки.</div>}
+        <div className="form-actions"><button className="btn btn-quiet" onClick={() => setDialog(null)} data-testid="button-cancel-checkin">Отмена</button>{!staffAuthenticated && <button className="btn btn-primary" onClick={confirmCheckin} data-testid="button-confirm-checkin"><QrCode size={14} />Отметить в демо</button>}</div>
       </Dialog>}
 
       {toast && <div className="toast" role="status" data-testid="status-toast">{toast}</div>}

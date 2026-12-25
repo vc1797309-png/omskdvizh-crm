@@ -11,6 +11,7 @@ import type { OsmkdvizhClass } from './osmkdvizhClass';
 import type { OsmkdvizhFreezeRequest } from './osmkdvizhFreezeRequest';
 import type { OsmkdvizhMember } from './osmkdvizhMember';
 import type { OsmkdvizhSale } from './osmkdvizhSale';
+import type { OsmkdvizhStaffTrialRequest } from './osmkdvizhStaffTrialRequest';
 
 export interface OsmkdvizhState {
   members: OsmkdvizhMember[];
@@ -19,4 +20,5 @@ export interface OsmkdvizhState {
   attendance: OsmkdvizhAttendance[];
   sales: OsmkdvizhSale[];
   freezeRequests: OsmkdvizhFreezeRequest[];
+  trialRequests: OsmkdvizhStaffTrialRequest[];
 }

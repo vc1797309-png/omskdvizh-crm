@@ -23,6 +23,7 @@ import {
 import {
   cancelBooking,
   bookClass,
+  createMemberQrPass,
   OsmkdvizhServiceError,
   omskToday,
 } from "./omskdvizh-service";
@@ -104,8 +105,36 @@ export async function getStudentProfile(
   };
 }
 
-export async function getStudentSchedule(identity: StudentSessionClaims) {
+export async function getStudentQrPass(identity: StudentSessionClaims) {
   const member = await findMember(identity);
+  if (!member) {
+    throw new OsmkdvizhServiceError("Профиль ученика не привязан.", 409);
+  }
+  const [membership] = await db
+    .select({ id: omskdvizhMembershipsTable.id })
+    .from(omskdvizhMembershipsTable)
+    .where(
+      and(
+        eq(omskdvizhMembershipsTable.memberId, member.id),
+        eq(omskdvizhMembershipsTable.status, "active"),
+        eq(omskdvizhMembershipsTable.paymentStatus, "confirmed"),
+        gte(omskdvizhMembershipsTable.validUntil, omskToday()),
+        sql`${omskdvizhMembershipsTable.remainingClasses} > 0`,
+      ),
+    )
+    .orderBy(desc(omskdvizhMembershipsTable.createdAt))
+    .limit(1);
+  if (!membership) {
+    throw new OsmkdvizhServiceError(
+      "Для QR-пропуска нужен действующий оплаченный абонемент.",
+      409,
+    );
+  }
+  return createMemberQrPass(member.id);
+}
+
+export async function getStudentSchedule(identity?: StudentSessionClaims) {
+  const member = identity ? await findMember(identity) : null;
   const now = new Date();
   const [classes, studios] = await Promise.all([
     db
@@ -539,15 +568,52 @@ export async function setMembershipPaymentStatus(
       .from(omskdvizhMembershipsTable)
       .where(eq(omskdvizhMembershipsTable.id, membershipId))
       .for("update");
-    if (!membership) return { changed: false, memberId: null };
+    if (!membership) return { changed: false, memberId: null, status: null };
     if (membership.paymentStatus !== "pending") {
-      return { changed: false, memberId: membership.memberId };
+      return {
+        changed: false,
+        memberId: membership.memberId,
+        status: membership.paymentStatus as "pending" | "confirmed" | "rejected",
+      };
     }
     await tx
       .update(omskdvizhMembershipsTable)
       .set({ paymentStatus: status })
       .where(eq(omskdvizhMembershipsTable.id, membership.id));
-    return { changed: true, memberId: membership.memberId };
+    return { changed: true, memberId: membership.memberId, status };
+  });
+}
+
+export async function setTrialRequestStatus(
+  requestId: string,
+  status: "contacted" | "closed",
+) {
+  return db.transaction(async (tx) => {
+    const [request] = await tx
+      .select()
+      .from(omskdvizhTrialRequestsTable)
+      .where(eq(omskdvizhTrialRequestsTable.id, requestId))
+      .for("update");
+    if (!request) {
+      throw new OsmkdvizhServiceError("Заявка на пробное не найдена.", 404);
+    }
+    if (
+      request.status === "closed" ||
+      request.status === status ||
+      (request.status !== "pending" && request.status !== "contacted")
+    ) {
+      return { id: request.id, status: request.status, changed: false };
+    }
+    const [updated] = await tx
+      .update(omskdvizhTrialRequestsTable)
+      .set({ status })
+      .where(eq(omskdvizhTrialRequestsTable.id, request.id))
+      .returning({ id: omskdvizhTrialRequestsTable.id, status: omskdvizhTrialRequestsTable.status });
+    return {
+      id: updated.id,
+      status: updated.status,
+      changed: true,
+    };
   });
 }
 
@@ -561,9 +627,15 @@ export async function decideFreezeRequest(
       .from(omskdvizhFreezeRequestsTable)
       .where(eq(omskdvizhFreezeRequestsTable.id, requestId))
       .for("update");
-    if (!request) return { changed: false, memberId: null };
+    if (!request) return { changed: false, memberId: null, status: null };
     if (request.status !== "pending") {
-      return { changed: false, memberId: request.memberId };
+      return {
+        changed: false,
+        memberId: request.memberId,
+        status: request.status as "pending" | "approved" | "rejected",
+        membershipId: request.membershipId,
+        days: request.days,
+      };
     }
     if (decision === "approved") {
       const [membership] = await tx
@@ -600,6 +672,7 @@ export async function decideFreezeRequest(
       memberId: request.memberId,
       membershipId: request.membershipId,
       days: request.days,
+      status: decision,
     };
   });
 }

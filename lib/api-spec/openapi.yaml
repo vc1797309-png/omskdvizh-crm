@@ -1,5 +1,6 @@
 openapi: 3.1.0
 info:
+  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
   description: API specification
@@ -13,12 +14,15 @@ tags:
     description: OmskDvizh studio CRM
   - name: telegram
     description: Telegram Bot API webhook
+  - name: inventory
+    description: Inventory batches and production operations
+  - name: business
+    description: Director's stock summary and B2B invoices
 paths:
   /healthz:
     get:
       operationId: healthCheck
-      tags:
-        - health
+      tags: [health]
       summary: Health check
       description: Returns server health status
       responses:
@@ -31,8 +35,7 @@ paths:
   /omskdvizh/config:
     get:
       operationId: getOsmkdvizhConfig
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Get OmskDvizh runtime capabilities
       responses:
         "200":
@@ -44,8 +47,7 @@ paths:
   /omskdvizh/auth/session:
     get:
       operationId: getOsmkdvizhSession
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Check staff session
       responses:
         "200":
@@ -57,8 +59,7 @@ paths:
   /omskdvizh/auth/login:
     post:
       operationId: loginOsmkdvizhStaff
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Start staff session with the configured password
       requestBody:
         required: true
@@ -104,8 +105,7 @@ paths:
   /omskdvizh/auth/logout:
     post:
       operationId: logoutOsmkdvizhStaff
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: End staff session
       responses:
         "204":
@@ -113,8 +113,7 @@ paths:
   /omskdvizh/state:
     get:
       operationId: getOsmkdvizhState
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Get the studio state for authenticated staff
       responses:
         "200":
@@ -138,8 +137,7 @@ paths:
   /omskdvizh/classes/book:
     post:
       operationId: bookOsmkdvizhClass
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Book a class or join its waitlist
       requestBody:
         required: true
@@ -181,8 +179,7 @@ paths:
   /omskdvizh/bookings/{bookingId}/cancel:
     post:
       operationId: cancelOsmkdvizhBooking
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Cancel a booking and promote the first waitlisted member
       parameters:
         - name: bookingId
@@ -219,8 +216,7 @@ paths:
   /omskdvizh/classes/attendance:
     post:
       operationId: recordOsmkdvizhAttendance
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Mark a member as attended or absent
       requestBody:
         required: true
@@ -262,8 +258,7 @@ paths:
   /omskdvizh/checkin/qr:
     post:
       operationId: checkinOsmkdvizhQr
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Validate a signed rotating QR pass and check in the member
       requestBody:
         required: true
@@ -305,8 +300,7 @@ paths:
   /omskdvizh/members/{memberId}/qr:
     get:
       operationId: getOsmkdvizhMemberQr
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Create a short-lived signed QR pass for staff preview
       parameters:
         - name: memberId
@@ -337,8 +331,7 @@ paths:
   /omskdvizh/memberships/sell:
     post:
       operationId: sellOsmkdvizhMembership
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Create or renew a member subscription
       requestBody:
         required: true
@@ -371,11 +364,115 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/memberships/{membershipId}/payment:
+    post:
+      operationId: decideOsmkdvizhMembershipPayment
+      tags: [omskdvizh]
+      summary: Confirm or reject a pending membership payment
+      parameters:
+        - name: membershipId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OsmkdvizhPaymentDecision"
+      responses:
+        "200":
+          description: Payment decision applied or already processed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhReviewResult"
+        "401":
+          description: Staff login required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Membership not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/freeze-requests/{requestId}/decision:
+    post:
+      operationId: decideOsmkdvizhFreezeRequest
+      tags: [omskdvizh]
+      summary: Approve or reject a student freeze request
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OsmkdvizhFreezeDecision"
+      responses:
+        "200":
+          description: Freeze decision applied or already processed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhReviewResult"
+        "401":
+          description: Staff login required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Freeze request not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/trial-requests/{requestId}/decision:
+    post:
+      operationId: decideOsmkdvizhTrialRequest
+      tags: [omskdvizh]
+      summary: Mark a trial request contacted or closed
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OsmkdvizhTrialDecision"
+      responses:
+        "200":
+          description: Trial request updated or already processed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhReviewResult"
+        "401":
+          description: Staff login required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Trial request not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /omskdvizh/memberships/{membershipId}/freeze:
     post:
       operationId: freezeOsmkdvizhMembership
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Freeze a subscription and extend its expiry
       parameters:
         - name: membershipId
@@ -424,8 +521,7 @@ paths:
   /omskdvizh/auth/telegram:
     post:
       operationId: loginOsmkdvizhStudentTelegram
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Verify Telegram Mini App init data and start a student session
       requestBody:
         required: true
@@ -438,8 +534,7 @@ paths:
           description: Telegram identity verified
           headers:
             Set-Cookie:
-              schema:
-                type: string
+              schema: { type: string }
           content:
             application/json:
               schema:
@@ -459,8 +554,7 @@ paths:
   /omskdvizh/auth/vk:
     post:
       operationId: loginOsmkdvizhStudentVk
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Verify signed VK Mini App launch parameters
       requestBody:
         required: true
@@ -473,8 +567,7 @@ paths:
           description: VK identity verified
           headers:
             Set-Cookie:
-              schema:
-                type: string
+              schema: { type: string }
           content:
             application/json:
               schema:
@@ -494,8 +587,7 @@ paths:
   /omskdvizh/student/session:
     get:
       operationId: getOsmkdvizhStudentSession
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Check the current student session
       responses:
         "200":
@@ -507,8 +599,7 @@ paths:
   /omskdvizh/student/logout:
     post:
       operationId: logoutOsmkdvizhStudent
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: End the current student session
       responses:
         "204":
@@ -516,8 +607,7 @@ paths:
   /omskdvizh/student/profile:
     get:
       operationId: getOsmkdvizhStudentProfile
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Get only the authenticated student's linked membership
       responses:
         "200":
@@ -532,30 +622,46 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-  /omskdvizh/student/schedule:
+  /omskdvizh/student/qr:
     get:
-      operationId: getOsmkdvizhStudentSchedule
-      tags:
-        - omskdvizh
-      summary: Get public class details and this student's own bookings
+      operationId: getOsmkdvizhStudentQr
+      tags: [omskdvizh]
+      summary: Create a short-lived QR pass for the authenticated student's membership
       responses:
         "200":
-          description: Schedule without other members' personal data
+          description: Signed rotating QR pass
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OsmkdvizhStudentSchedule"
+                $ref: "#/components/schemas/OsmkdvizhQrPass"
         "401":
           description: Student login required
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Student has no usable linked membership
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /omskdvizh/student/schedule:
+    get:
+      operationId: getOsmkdvizhStudentSchedule
+      tags: [omskdvizh]
+      summary: Get public classes and, when signed in, this student's own bookings
+      responses:
+        "200":
+          description: Public schedule without other members' personal data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OsmkdvizhStudentSchedule"
   /omskdvizh/student/bookings:
     post:
       operationId: bookOsmkdvizhStudentClass
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Book as the authenticated student or join the waitlist
       requestBody:
         required: true
@@ -585,16 +691,13 @@ paths:
   /omskdvizh/student/bookings/{bookingId}/cancel:
     post:
       operationId: cancelOsmkdvizhStudentBooking
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Cancel only the authenticated student's booking
       parameters:
         - name: bookingId
           in: path
           required: true
-          schema:
-            type: string
-            format: uuid
+          schema: { type: string, format: uuid }
       responses:
         "200":
           description: Booking cancelled and waitlist promotion returned
@@ -617,8 +720,7 @@ paths:
   /omskdvizh/student/freeze:
     post:
       operationId: requestOsmkdvizhStudentFreeze
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Submit a freeze request for the student's active membership
       requestBody:
         required: true
@@ -648,8 +750,7 @@ paths:
   /omskdvizh/student/trials:
     post:
       operationId: requestOsmkdvizhTrial
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Request a trial class from a verified Mini App identity
       requestBody:
         required: true
@@ -673,16 +774,13 @@ paths:
   /omskdvizh/members/{memberId}/print-pass:
     get:
       operationId: getOsmkdvizhMemberPrintPass
-      tags:
-        - omskdvizh
+      tags: [omskdvizh]
       summary: Create a signed printed QR pass limited to the current membership
       parameters:
         - name: memberId
           in: path
           required: true
-          schema:
-            type: string
-            format: uuid
+          schema: { type: string, format: uuid }
       responses:
         "200":
           description: Membership-bound signed QR payload
@@ -705,8 +803,7 @@ paths:
   /telegram/webhook:
     post:
       operationId: handleOsmkdvizhTelegramWebhook
-      tags:
-        - telegram
+      tags: [telegram]
       summary: Process Telegram bot messages and admin callbacks
       requestBody:
         required: true
@@ -733,6 +830,518 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /owner/summary:
+    get:
+      operationId: getOwnerSummary
+      tags: [business]
+      summary: Get director stock and cost summary
+      responses:
+        "200":
+          description: Current inventory, production flow, and cost coverage
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnerSummary"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /business/customers:
+    get:
+      operationId: listBusinessCustomers
+      tags: [business]
+      summary: Find saved business customers by INN
+      parameters:
+        - name: inn
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 10
+            maxLength: 12
+      responses:
+        "200":
+          description: Saved customer cards matching the INN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessCustomersResponse"
+        "400":
+          description: Invalid INN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /business/invoices:
+    get:
+      operationId: listBusinessInvoices
+      tags: [business]
+      summary: List saved B2B invoices
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Saved invoices with customer and line details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessInvoicesResponse"
+        "400":
+          description: Invalid query
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: createBusinessInvoice
+      tags: [business]
+      summary: Save a B2B invoice and its customer card
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessInvoiceInput"
+      responses:
+        "201":
+          description: Invoice saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessInvoice"
+        "400":
+          description: Invalid customer, tax mode, or line items
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /inventory/batches:
+    get:
+      operationId: listInventoryBatches
+      tags: [inventory]
+      summary: List inventory batches
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/InventoryKind"
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: Inventory batches
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryBatchesResponse"
+        "400":
+          description: Invalid query
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: receiveInventoryBatch
+      tags: [inventory]
+      summary: Receive an inventory batch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InventoryBatchInput"
+      responses:
+        "201":
+          description: Batch received
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationReceipt"
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationReceipt"
+        "400":
+          description: Invalid batch
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Idempotency key conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /inventory/operations:
+    get:
+      operationId: listInventoryOperations
+      tags: [inventory]
+      summary: List inventory operation journal
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: Production operation journal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryOperationsResponse"
+        "400":
+          description: Invalid query
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /inventory/operations/sawing:
+    post:
+      operationId: runSawing
+      tags: [inventory]
+      summary: Saw logs and post all outputs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SawingInput"
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationReceipt"
+        "201":
+          description: Sawing operation posted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationReceipt"
+        "400":
+          description: Invalid sawing shares or input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Source batch not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Insufficient stock or idempotency key conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /inventory/operations/pallets:
+    post:
+      operationId: producePallets
+      tags: [inventory]
+      summary: Consume packaging lumber and receive pallets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PalletProductionInput"
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationReceipt"
+        "201":
+          description: Pallet production posted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationReceipt"
+        "400":
+          description: Invalid pallet production input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Source batch not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Insufficient stock or idempotency key conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /inventory/operations/pellets:
+    post:
+      operationId: producePellets
+      tags: [inventory]
+      summary: Consume sawdust and receive pellets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PelletProductionInput"
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationReceipt"
+        "201":
+          description: Pellet production posted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationReceipt"
+        "400":
+          description: Invalid pellet production input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Source batch not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Insufficient stock or idempotency key conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /inventory/operations/drying/start:
+    post:
+      operationId: startDrying
+      tags: [inventory]
+      summary: Move green lumber into a drying chamber
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DryingStartInput"
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationReceipt"
+        "201":
+          description: Drying cycle started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationReceipt"
+        "400":
+          description: Invalid drying start input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Green lumber batch not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Insufficient stock or idempotency key conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /inventory/operations/drying/complete:
+    post:
+      operationId: completeDrying
+      tags: [inventory]
+      summary: Transfer a completed drying batch to dry stock
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DryingCompleteInput"
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationReceipt"
+        "201":
+          description: Dry batch received
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationReceipt"
+        "400":
+          description: Invalid drying completion input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Drying batch not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Insufficient stock or idempotency key conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /inventory/operations/drying/reading:
+    post:
+      operationId: recordDryingReading
+      tags: [inventory]
+      summary: Record a moisture reading for a chamber batch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DryingReadingInput"
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationReceipt"
+        "201":
+          description: Moisture reading recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationReceipt"
+        "400":
+          description: Invalid moisture reading
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Drying batch not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Batch is not active in a drying chamber or key conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
     HealthStatus:
@@ -744,12 +1353,7 @@ components:
         - status
     OsmkdvizhConfig:
       type: object
-      required:
-        - databaseEnabled
-        - staffPasswordConfigured
-        - studentLoginAvailable
-        - telegramMiniAppAvailable
-        - vkMiniAppAvailable
+      required: [databaseEnabled, staffPasswordConfigured, studentLoginAvailable, telegramMiniAppAvailable, vkMiniAppAvailable]
       properties:
         databaseEnabled:
           type: boolean
@@ -763,21 +1367,16 @@ components:
           type: boolean
     OsmkdvizhSession:
       type: object
-      required:
-        - authenticated
-        - expiresAt
+      required: [authenticated, expiresAt]
       properties:
         authenticated:
           type: boolean
         expiresAt:
-          type:
-            - string
-            - "null"
+          type: [string, "null"]
           format: date-time
     OsmkdvizhLoginInput:
       type: object
-      required:
-        - password
+      required: [password]
       properties:
         password:
           type: string
@@ -785,699 +1384,1138 @@ components:
           maxLength: 256
     OsmkdvizhMember:
       type: object
-      required:
-        - id
-        - name
-        - initials
-        - phone
-        - plan
-        - remaining
-        - total
-        - expires
-        - branch
-        - membershipId
-        - freezeDaysLeft
+      required: [id, name, initials, phone, plan, remaining, total, expires, branch, membershipId, freezeDaysLeft, lastVisitAt, createdAt]
       properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        initials:
-          type: string
-        phone:
-          type: string
-        plan:
-          type: string
-        remaining:
-          type: integer
-          minimum: 0
-        total:
-          type: integer
-          minimum: 1
-        expires:
-          type: string
-          format: date
-        branch:
-          type: string
+        id: { type: string, format: uuid }
+        name: { type: string }
+        initials: { type: string }
+        phone: { type: string }
+        plan: { type: string }
+        remaining: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 1 }
+        expires: { type: string, format: date }
+        branch: { type: string }
         membershipId:
-          type:
-            - string
-            - "null"
+          type: [string, "null"]
           format: uuid
-        freezeDaysLeft:
-          type: integer
-          minimum: 0
+        freezeDaysLeft: { type: integer, minimum: 0 }
+        lastVisitAt: { type: ["string", "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
     OsmkdvizhClass:
       type: object
-      required:
-        - id
-        - title
-        - type
-        - day
-        - time
-        - duration
-        - branch
-        - room
-        - trainer
-        - trainerBaseRate
-        - trainerPerStudentBonus
-        - capacity
-        - level
+      required: [id, title, type, day, time, duration, branch, room, trainer, trainerBaseRate, trainerPerStudentBonus, capacity, level]
       properties:
-        id:
-          type: string
-          format: uuid
-        title:
-          type: string
-        type:
-          type: string
-        day:
-          type: string
-          format: date
-        time:
-          type: string
-        duration:
-          type: integer
-          minimum: 1
-        branch:
-          type: string
-        room:
-          type: string
-        trainer:
-          type: string
-        trainerBaseRate:
-          type: integer
-          minimum: 0
-        trainerPerStudentBonus:
-          type: integer
-          minimum: 0
-        capacity:
-          type: integer
-          minimum: 1
-        level:
-          type: string
+        id: { type: string, format: uuid }
+        title: { type: string }
+        type: { type: string }
+        day: { type: string, format: date }
+        time: { type: string }
+        duration: { type: integer, minimum: 1 }
+        branch: { type: string }
+        room: { type: string }
+        trainer: { type: string }
+        trainerBaseRate: { type: integer, minimum: 0 }
+        trainerPerStudentBonus: { type: integer, minimum: 0 }
+        capacity: { type: integer, minimum: 1 }
+        level: { type: string }
     OsmkdvizhBooking:
       type: object
-      required:
-        - id
-        - classId
-        - memberId
-        - status
-        - created
+      required: [id, classId, memberId, status, created]
       properties:
-        id:
-          type: string
-          format: uuid
-        classId:
-          type: string
-          format: uuid
-        memberId:
-          type: string
-          format: uuid
+        id: { type: string, format: uuid }
+        classId: { type: string, format: uuid }
+        memberId: { type: string, format: uuid }
         status:
           type: string
-          enum:
-            - booked
-            - waitlist
-            - attended
-            - no_show
-            - cancelled
-        created:
-          type: integer
+          enum: [booked, waitlist, attended, no_show, cancelled]
+        created: { type: integer }
     OsmkdvizhAttendance:
       type: object
-      required:
-        - id
-        - classId
-        - memberId
-        - status
-        - deducted
+      required: [id, classId, memberId, status, deducted]
       properties:
-        id:
-          type: string
-          format: uuid
-        classId:
-          type: string
-          format: uuid
-        memberId:
-          type: string
-          format: uuid
+        id: { type: string, format: uuid }
+        classId: { type: string, format: uuid }
+        memberId: { type: string, format: uuid }
         status:
           type: string
-          enum:
-            - pending
-            - attended
-            - no-show
-        deducted:
-          type: boolean
+          enum: [pending, attended, no-show]
+        deducted: { type: boolean }
     OsmkdvizhSale:
       type: object
-      required:
-        - id
-        - memberId
-        - plan
-        - price
-        - date
-        - direction
-        - paymentStatus
+      required: [id, memberId, plan, price, date, direction, paymentStatus]
       properties:
-        id:
-          type: string
-          format: uuid
-        memberId:
-          type: string
-          format: uuid
-        plan:
-          type: string
-        price:
-          type: integer
-          minimum: 0
-        date:
-          type: string
-          format: date
-        direction:
-          type: string
+        id: { type: string, format: uuid }
+        memberId: { type: string, format: uuid }
+        plan: { type: string }
+        price: { type: integer, minimum: 0 }
+        date: { type: string, format: date }
+        direction: { type: string }
         paymentStatus:
           type: string
-          enum:
-            - pending
-            - confirmed
-            - rejected
+          enum: [pending, confirmed, rejected]
     OsmkdvizhFreezeRequest:
       type: object
-      required:
-        - id
-        - memberId
-        - days
-        - date
-        - status
+      required: [id, memberId, days, date, status]
       properties:
-        id:
-          type: string
-          format: uuid
-        memberId:
-          type: string
-          format: uuid
-        days:
-          type: integer
-          minimum: 1
-        date:
-          type: string
-          format: date
+        id: { type: string, format: uuid }
+        memberId: { type: string, format: uuid }
+        days: { type: integer, minimum: 1 }
+        date: { type: string, format: date }
         status:
           type: string
-          enum:
-            - pending
-            - approved
-            - rejected
+          enum: [pending, approved, rejected]
+    OsmkdvizhPaymentDecision:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [confirmed, rejected] }
+    OsmkdvizhFreezeDecision:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [approved, rejected] }
+    OsmkdvizhTrialDecision:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [contacted, closed] }
+    OsmkdvizhReviewResult:
+      type: object
+      required: [id, status, changed]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, confirmed, rejected, approved, contacted, closed] }
+        changed: { type: boolean }
     OsmkdvizhTelegramAuthInput:
       type: object
-      required:
-        - initData
+      required: [initData]
       properties:
-        initData:
-          type: string
-          minLength: 20
-          maxLength: 4096
+        initData: { type: string, minLength: 20, maxLength: 4096 }
     OsmkdvizhVkAuthInput:
       type: object
-      required:
-        - launchParams
+      required: [launchParams]
       properties:
-        launchParams:
-          type: string
-          minLength: 10
-          maxLength: 8192
+        launchParams: { type: string, minLength: 10, maxLength: 8192 }
     OsmkdvizhStudentSession:
       type: object
-      required:
-        - authenticated
-        - linked
-        - displayName
-        - username
-        - provider
-        - expiresAt
+      required: [authenticated, linked, displayName, username, provider, expiresAt]
       properties:
-        authenticated:
-          type: boolean
-        linked:
-          type: boolean
-        displayName:
-          type: string
-          maxLength: 160
-        username:
-          type:
-            - string
-            - "null"
-          maxLength: 64
+        authenticated: { type: boolean }
+        linked: { type: boolean }
+        displayName: { type: string, maxLength: 160 }
+        username: { type: ["string", "null"], maxLength: 64 }
         provider:
-          type:
-            - string
-            - "null"
-          enum:
-            - telegram
-            - vk
-            - null
+          type: ["string", "null"]
+          enum: [telegram, vk, null]
         expiresAt:
-          type:
-            - string
-            - "null"
+          type: ["string", "null"]
           format: date-time
     OsmkdvizhStudentMember:
       type: object
-      required:
-        - id
-        - name
-        - childName
-        - phone
-        - plan
-        - remaining
-        - total
-        - expires
-        - branch
-        - membershipId
-        - freezeDaysLeft
-        - paymentStatus
-        - membershipStatus
+      required: [id, name, childName, phone, plan, remaining, total, expires, branch, membershipId, freezeDaysLeft, paymentStatus, membershipStatus]
       properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        childName:
-          type:
-            - string
-            - "null"
-        phone:
-          type: string
-        plan:
-          type: string
-        remaining:
-          type: integer
-          minimum: 0
-        total:
-          type: integer
-          minimum: 1
-        expires:
-          type: string
-          format: date
-        branch:
-          type: string
-        membershipId:
-          type: string
-          format: uuid
-        freezeDaysLeft:
-          type: integer
-          minimum: 0
-        paymentStatus:
-          type: string
-          enum:
-            - pending
-            - confirmed
-            - rejected
-        membershipStatus:
-          type: string
-          enum:
-            - active
-            - frozen
-            - expired
+        id: { type: string, format: uuid }
+        name: { type: string }
+        childName: { type: ["string", "null"] }
+        phone: { type: string }
+        plan: { type: string }
+        remaining: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 1 }
+        expires: { type: string, format: date }
+        branch: { type: string }
+        membershipId: { type: string, format: uuid }
+        freezeDaysLeft: { type: integer, minimum: 0 }
+        paymentStatus: { type: string, enum: [pending, confirmed, rejected] }
+        membershipStatus: { type: string, enum: [active, frozen, expired] }
     OsmkdvizhStudentProfile:
       type: object
-      required:
-        - linked
-        - displayName
-        - username
-        - member
+      required: [linked, displayName, username, member]
       properties:
-        linked:
-          type: boolean
-        displayName:
-          type: string
-          maxLength: 160
-        username:
-          type:
-            - string
-            - "null"
-          maxLength: 64
+        linked: { type: boolean }
+        displayName: { type: string, maxLength: 160 }
+        username: { type: ["string", "null"], maxLength: 64 }
         member:
           oneOf:
             - $ref: "#/components/schemas/OsmkdvizhStudentMember"
             - type: "null"
     OsmkdvizhPublicClass:
       type: object
-      required:
-        - id
-        - title
-        - type
-        - day
-        - time
-        - duration
-        - branch
-        - room
-        - trainer
-        - capacity
-        - availableSeats
-        - waitlistCount
-        - myBooking
+      required: [id, title, type, day, time, duration, branch, room, trainer, capacity, availableSeats, waitlistCount, myBooking]
       properties:
-        id:
-          type: string
-          format: uuid
-        title:
-          type: string
-        type:
-          type: string
-        day:
-          type: string
-          format: date
-        time:
-          type: string
-        duration:
-          type: integer
-          minimum: 1
-        branch:
-          type: string
-        room:
-          type: string
-        trainer:
-          type: string
-        capacity:
-          type: integer
-          minimum: 1
-        availableSeats:
-          type: integer
-          minimum: 0
-        waitlistCount:
-          type: integer
-          minimum: 0
+        id: { type: string, format: uuid }
+        title: { type: string }
+        type: { type: string }
+        day: { type: string, format: date }
+        time: { type: string }
+        duration: { type: integer, minimum: 1 }
+        branch: { type: string }
+        room: { type: string }
+        trainer: { type: string }
+        capacity: { type: integer, minimum: 1 }
+        availableSeats: { type: integer, minimum: 0 }
+        waitlistCount: { type: integer, minimum: 0 }
         myBooking:
           oneOf:
             - $ref: "#/components/schemas/OsmkdvizhBooking"
             - type: "null"
     OsmkdvizhStudentSchedule:
       type: object
-      required:
-        - classes
+      required: [classes]
       properties:
         classes:
           type: array
-          items:
-            $ref: "#/components/schemas/OsmkdvizhPublicClass"
+          items: { $ref: "#/components/schemas/OsmkdvizhPublicClass" }
     OsmkdvizhStudentBookingInput:
       type: object
-      required:
-        - classId
+      required: [classId]
       properties:
-        classId:
-          type: string
-          format: uuid
+        classId: { type: string, format: uuid }
     OsmkdvizhStudentBookingResult:
       type: object
-      required:
-        - booking
-        - promotedMemberId
-        - replayed
+      required: [booking, promotedMemberId, replayed]
       properties:
-        booking:
-          $ref: "#/components/schemas/OsmkdvizhBooking"
-        promotedMemberId:
-          type:
-            - string
-            - "null"
-          format: uuid
-        replayed:
-          type: boolean
+        booking: { $ref: "#/components/schemas/OsmkdvizhBooking" }
+        promotedMemberId: { type: ["string", "null"], format: uuid }
+        replayed: { type: boolean }
     OsmkdvizhStudentFreezeInput:
       type: object
-      required:
-        - days
+      required: [days]
       properties:
-        days:
-          type: integer
-          minimum: 1
-          maximum: 14
+        days: { type: integer, minimum: 1, maximum: 14 }
     OsmkdvizhStudentFreezeRequest:
       type: object
-      required:
-        - id
-        - days
-        - status
+      required: [id, days, status]
       properties:
-        id:
-          type: string
-          format: uuid
-        days:
-          type: integer
-          minimum: 1
-          maximum: 14
-        status:
-          type: string
-          enum:
-            - pending
-            - approved
-            - rejected
+        id: { type: string, format: uuid }
+        days: { type: integer, minimum: 1, maximum: 14 }
+        status: { type: string, enum: [pending, approved, rejected] }
     OsmkdvizhStudentTrialInput:
       type: object
-      required:
-        - classId
+      required: [classId]
       properties:
-        classId:
-          type: string
-          format: uuid
-        phone:
-          type: string
-          minLength: 7
-          maxLength: 40
+        classId: { type: string, format: uuid }
+        phone: { type: string, minLength: 7, maxLength: 40 }
     OsmkdvizhTrialRequest:
       type: object
-      required:
-        - id
-        - classId
-        - status
+      required: [id, classId, status]
       properties:
-        id:
-          type: string
-          format: uuid
-        classId:
-          type: string
-          format: uuid
-        status:
-          type: string
-          enum:
-            - pending
-            - contacted
-            - closed
+        id: { type: string, format: uuid }
+        classId: { type: string, format: uuid }
+        status: { type: string, enum: [pending, contacted, closed] }
+    OsmkdvizhStaffTrialRequest:
+      type: object
+      required: [id, classId, studentName, phone, classTitle, startsAt, requestedAt, provider, status]
+      properties:
+        id: { type: string, format: uuid }
+        classId: { type: string, format: uuid }
+        studentName: { type: string }
+        phone: { type: ["string", "null"] }
+        classTitle: { type: string }
+        startsAt: { type: string, format: date-time }
+        requestedAt: { type: string, format: date-time }
+        provider: { type: string, enum: [telegram, vk] }
+        status: { type: string, enum: [pending, contacted, closed] }
     OsmkdvizhPrintPass:
       type: object
-      required:
-        - payload
-        - expiresAt
+      required: [payload, expiresAt]
       properties:
-        payload:
-          type: string
-          minLength: 20
-          maxLength: 500
-        expiresAt:
-          type: string
-          format: date-time
+        payload: { type: string, minLength: 20, maxLength: 500 }
+        expiresAt: { type: string, format: date-time }
     TelegramWebhookUpdate:
       type: object
       additionalProperties: true
     TelegramWebhookAck:
       type: object
-      required:
-        - ok
+      required: [ok]
       properties:
-        ok:
-          type: boolean
+        ok: { type: boolean }
     OsmkdvizhState:
       type: object
-      required:
-        - members
-        - classes
-        - bookings
-        - attendance
-        - sales
-        - freezeRequests
+      required: [members, classes, bookings, attendance, sales, freezeRequests, trialRequests]
       properties:
         members:
           type: array
-          items:
-            $ref: "#/components/schemas/OsmkdvizhMember"
+          items: { $ref: "#/components/schemas/OsmkdvizhMember" }
         classes:
           type: array
-          items:
-            $ref: "#/components/schemas/OsmkdvizhClass"
+          items: { $ref: "#/components/schemas/OsmkdvizhClass" }
         bookings:
           type: array
-          items:
-            $ref: "#/components/schemas/OsmkdvizhBooking"
+          items: { $ref: "#/components/schemas/OsmkdvizhBooking" }
         attendance:
           type: array
-          items:
-            $ref: "#/components/schemas/OsmkdvizhAttendance"
+          items: { $ref: "#/components/schemas/OsmkdvizhAttendance" }
         sales:
           type: array
-          items:
-            $ref: "#/components/schemas/OsmkdvizhSale"
+          items: { $ref: "#/components/schemas/OsmkdvizhSale" }
         freezeRequests:
           type: array
-          items:
-            $ref: "#/components/schemas/OsmkdvizhFreezeRequest"
+          items: { $ref: "#/components/schemas/OsmkdvizhFreezeRequest" }
+        trialRequests:
+          type: array
+          items: { $ref: "#/components/schemas/OsmkdvizhStaffTrialRequest" }
     OsmkdvizhBookingInput:
       type: object
-      required:
-        - classId
-        - memberId
+      required: [classId, memberId]
       properties:
-        classId:
-          type: string
-          format: uuid
-        memberId:
-          type: string
-          format: uuid
+        classId: { type: string, format: uuid }
+        memberId: { type: string, format: uuid }
     OsmkdvizhBookingResult:
       type: object
-      required:
-        - booking
-        - promotedMemberId
-        - replayed
+      required: [booking, promotedMemberId, replayed]
       properties:
         booking:
           $ref: "#/components/schemas/OsmkdvizhBooking"
         promotedMemberId:
-          type:
-            - string
-            - "null"
+          type: [string, "null"]
           format: uuid
         replayed:
           type: boolean
     OsmkdvizhAttendanceInput:
       type: object
-      required:
-        - classId
-        - memberId
-        - status
+      required: [classId, memberId, status]
       properties:
-        classId:
-          type: string
-          format: uuid
-        memberId:
-          type: string
-          format: uuid
+        classId: { type: string, format: uuid }
+        memberId: { type: string, format: uuid }
         status:
           type: string
-          enum:
-            - attended
-            - no_show
+          enum: [attended, no_show]
     OsmkdvizhAttendanceResult:
       type: object
-      required:
-        - classId
-        - memberId
-        - status
-        - remaining
-        - replayed
+      required: [classId, memberId, status, remaining, replayed]
       properties:
-        classId:
-          type: string
-          format: uuid
-        memberId:
-          type: string
-          format: uuid
+        classId: { type: string, format: uuid }
+        memberId: { type: string, format: uuid }
         status:
           type: string
-          enum:
-            - attended
-            - no_show
-        remaining:
-          type: integer
-          minimum: 0
-        replayed:
-          type: boolean
+          enum: [attended, no_show]
+        remaining: { type: integer, minimum: 0 }
+        replayed: { type: boolean }
     OsmkdvizhQrCheckinInput:
       type: object
-      required:
-        - classId
-        - payload
+      required: [classId, payload]
       properties:
-        classId:
-          type: string
-          format: uuid
-        payload:
-          type: string
-          minLength: 20
-          maxLength: 500
+        classId: { type: string, format: uuid }
+        payload: { type: string, minLength: 20, maxLength: 500 }
     OsmkdvizhQrPass:
       type: object
-      required:
-        - payload
-        - expiresAt
+      required: [payload, expiresAt]
       properties:
-        payload:
-          type: string
-        expiresAt:
-          type: string
-          format: date-time
+        payload: { type: string }
+        expiresAt: { type: string, format: date-time }
     OsmkdvizhSaleInput:
       type: object
-      required:
-        - name
-        - phone
-        - plan
-        - totalClasses
-        - pricePaid
-        - validDays
-        - branch
-        - direction
+      required: [name, phone, plan, totalClasses, pricePaid, validDays, branch, direction]
       properties:
-        name:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        phone: { type: string, minLength: 7, maxLength: 40 }
+        plan: { type: string, minLength: 1, maxLength: 100 }
+        totalClasses: { type: integer, minimum: 1, maximum: 365 }
+        pricePaid: { type: integer, minimum: 0, maximum: 10000000 }
+        validDays: { type: integer, minimum: 1, maximum: 365 }
+        branch: { type: string, minLength: 1, maxLength: 160 }
+        direction: { type: string, minLength: 1, maxLength: 80 }
+    OsmkdvizhFreezeInput:
+      type: object
+      required: [days]
+      properties:
+        days: { type: integer, minimum: 1, maximum: 30 }
+    InventoryKind:
+      type: string
+      enum:
+        - saw_log
+        - green_lumber
+        - drying_in_progress
+        - dry_lumber
+        - packaging_lumber
+        - byproduct
+        - slab
+        - pallet
+        - pellet
+    InventoryUnit:
+      type: string
+      enum: [m3, tonne, kg, piece]
+    InventoryOperationType:
+      type: string
+      enum: [receipt, sawing, drying_start, drying_reading, drying_complete, pallet_production, pellet_production]
+    InventoryDimensions:
+      type: object
+      properties:
+        lengthMm:
+          type: number
+          exclusiveMinimum: 0
+        widthMm:
+          type: number
+          exclusiveMinimum: 0
+        thicknessMm:
+          type: number
+          exclusiveMinimum: 0
+    InventoryBatch:
+      type: object
+      required:
+        - id
+        - code
+        - kind
+        - productName
+        - unit
+        - quantity
+        - unitCostRub
+        - totalCostRub
+        - targetMoisture
+        - createdAt
+        - updatedAt
+      properties:
+        id:
           type: string
-          minLength: 1
-          maxLength: 160
-        phone:
+          format: uuid
+        code:
           type: string
-          minLength: 7
-          maxLength: 40
-        plan:
+        kind:
+          $ref: "#/components/schemas/InventoryKind"
+        productName:
           type: string
-          minLength: 1
-          maxLength: 100
-        totalClasses:
-          type: integer
-          minimum: 1
-          maximum: 365
-        pricePaid:
-          type: integer
+        species:
+          type: [string, "null"]
+        unit:
+          $ref: "#/components/schemas/InventoryUnit"
+        quantity:
+          type: number
           minimum: 0
-          maximum: 10000000
-        validDays:
-          type: integer
-          minimum: 1
-          maximum: 365
-        branch:
+        unitCostRub:
+          type: [number, "null"]
+          minimum: 0
+          description: Recorded actual cost per unit; null means not recorded
+        totalCostRub:
+          type: [number, "null"]
+          minimum: 0
+          description: Remaining recorded value of this batch
+        moisture:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 100
+        targetMoisture:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 100
+        dimensions:
+          type: [object, "null"]
+          properties:
+            lengthMm:
+              type: number
+              exclusiveMinimum: 0
+            widthMm:
+              type: number
+              exclusiveMinimum: 0
+            thicknessMm:
+              type: number
+              exclusiveMinimum: 0
+        location:
+          type: [string, "null"]
+        createdByOperationId:
+          type: [string, "null"]
+          format: uuid
+        createdAt:
           type: string
-          minLength: 1
-          maxLength: 160
-        direction:
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    InventoryBatchInput:
+      type: object
+      required:
+        - idempotencyKey
+        - kind
+        - productName
+        - unit
+        - quantity
+      properties:
+        idempotencyKey:
+          type: string
+          minLength: 8
+          maxLength: 100
+        code:
           type: string
           minLength: 1
           maxLength: 80
-    OsmkdvizhFreezeInput:
+        kind:
+          $ref: "#/components/schemas/InventoryKind"
+        productName:
+          type: string
+          minLength: 1
+          maxLength: 160
+        species:
+          type: [string, "null"]
+          maxLength: 100
+        unit:
+          $ref: "#/components/schemas/InventoryUnit"
+        quantity:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1000000000
+          multipleOf: 0.000001
+        unitCostRub:
+          type: number
+          minimum: 0
+          maximum: 1000000000
+          multipleOf: 0.000001
+        moisture:
+          type: number
+          minimum: 0
+          maximum: 100
+          multipleOf: 0.01
+        dimensions:
+          $ref: "#/components/schemas/InventoryDimensions"
+        location:
+          type: string
+          maxLength: 120
+        receivedBy:
+          type: string
+          maxLength: 120
+        receivedAt:
+          type: string
+          format: date
+    SawingInput:
       type: object
       required:
-        - days
+        - idempotencyKey
+        - sourceBatchId
+        - inputM3
+        - boardSharePercent
+        - packagingSharePercent
+        - sawdustSharePercent
+        - sawdustTonnesPerM3
       properties:
-        days:
+        idempotencyKey:
+          type: string
+          minLength: 8
+          maxLength: 100
+        sourceBatchId:
+          type: string
+          format: uuid
+        inputM3:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1000000
+          multipleOf: 0.000001
+        boardSharePercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        packagingSharePercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        sawdustSharePercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        sawdustTonnesPerM3:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 2
+          multipleOf: 0.000001
+        operator:
+          type: string
+          maxLength: 120
+        operationDate:
+          type: string
+          format: date
+        notes:
+          type: string
+          maxLength: 1000
+        materialsCostRub:
+          type: number
+          minimum: 0
+          maximum: 1000000000
+          multipleOf: 0.01
+        laborCostRub:
+          type: number
+          minimum: 0
+          maximum: 1000000000
+          multipleOf: 0.01
+    DryingStartInput:
+      type: object
+      required:
+        - idempotencyKey
+        - sourceBatchId
+        - inputM3
+        - cameraId
+        - startMoisture
+        - targetMoisture
+      properties:
+        idempotencyKey:
+          type: string
+          minLength: 8
+          maxLength: 100
+        sourceBatchId:
+          type: string
+          format: uuid
+        inputM3:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1000000
+          multipleOf: 0.000001
+        cameraId:
+          type: string
+          minLength: 1
+          maxLength: 120
+        startMoisture:
+          type: number
+          minimum: 0
+          maximum: 100
+          multipleOf: 0.01
+        targetMoisture:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 100
+          multipleOf: 0.01
+        operator:
+          type: string
+          maxLength: 120
+        operationDate:
+          type: string
+          format: date
+        plannedEndDate:
+          type: string
+          format: date
+    DryingCompleteInput:
+      type: object
+      required:
+        - idempotencyKey
+        - sourceBatchId
+        - inputM3
+        - outputM3
+        - actualMoisture
+        - location
+      properties:
+        idempotencyKey:
+          type: string
+          minLength: 8
+          maxLength: 100
+        sourceBatchId:
+          type: string
+          format: uuid
+        inputM3:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1000000
+          multipleOf: 0.000001
+        outputM3:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1000000
+          multipleOf: 0.000001
+        actualMoisture:
+          type: number
+          minimum: 0
+          maximum: 100
+          multipleOf: 0.01
+        location:
+          type: string
+          minLength: 1
+          maxLength: 120
+        operator:
+          type: string
+          maxLength: 120
+        operationDate:
+          type: string
+          format: date
+        materials:
+          type: string
+          maxLength: 1000
+        defects:
+          type: string
+          maxLength: 1000
+        laborHours:
+          type: number
+          minimum: 0
+          maximum: 1000
+        materialsCostRub:
+          type: number
+          minimum: 0
+          maximum: 1000000000
+          multipleOf: 0.01
+        laborCostRub:
+          type: number
+          minimum: 0
+          maximum: 1000000000
+          multipleOf: 0.01
+    DryingReadingInput:
+      type: object
+      required:
+        - idempotencyKey
+        - sourceBatchId
+        - moisture
+      properties:
+        idempotencyKey:
+          type: string
+          minLength: 8
+          maxLength: 100
+        sourceBatchId:
+          type: string
+          format: uuid
+        moisture:
+          type: number
+          minimum: 0
+          maximum: 100
+          multipleOf: 0.01
+        operator:
+          type: string
+          maxLength: 120
+        operationDate:
+          type: string
+          format: date
+    PalletProductionInput:
+      type: object
+      required:
+        - idempotencyKey
+        - sourceBatchId
+        - inputM3
+        - outputPieces
+      properties:
+        idempotencyKey:
+          type: string
+          minLength: 8
+          maxLength: 100
+        sourceBatchId:
+          type: string
+          format: uuid
+        inputM3:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1000000
+          multipleOf: 0.000001
+        outputPieces:
           type: integer
           minimum: 1
-          maximum: 30
-    ErrorResponse:
+          maximum: 10000000
+        productName:
+          type: string
+          minLength: 1
+          maxLength: 160
+        dimensions:
+          $ref: "#/components/schemas/InventoryDimensions"
+        operator:
+          type: string
+          maxLength: 120
+        operationDate:
+          type: string
+          format: date
+        materials:
+          type: string
+          maxLength: 1000
+        defects:
+          type: string
+          maxLength: 1000
+        laborHours:
+          type: number
+          minimum: 0
+          maximum: 1000
+        materialsCostRub:
+          type: number
+          minimum: 0
+          maximum: 1000000000
+          multipleOf: 0.01
+        laborCostRub:
+          type: number
+          minimum: 0
+          maximum: 1000000000
+          multipleOf: 0.01
+    PelletProductionInput:
       type: object
       required:
-        - error
+        - idempotencyKey
+        - sourceBatchId
+        - inputTonnes
+        - outputTonnes
+      properties:
+        idempotencyKey:
+          type: string
+          minLength: 8
+          maxLength: 100
+        sourceBatchId:
+          type: string
+          format: uuid
+        inputTonnes:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1000000
+          multipleOf: 0.000001
+        outputTonnes:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1000000
+          multipleOf: 0.000001
+        productName:
+          type: string
+          minLength: 1
+          maxLength: 160
+        operator:
+          type: string
+          maxLength: 120
+        operationDate:
+          type: string
+          format: date
+        materials:
+          type: string
+          maxLength: 1000
+        defects:
+          type: string
+          maxLength: 1000
+        laborHours:
+          type: number
+          minimum: 0
+          maximum: 1000
+        materialsCostRub:
+          type: number
+          minimum: 0
+          maximum: 1000000000
+          multipleOf: 0.01
+        laborCostRub:
+          type: number
+          minimum: 0
+          maximum: 1000000000
+          multipleOf: 0.01
+    InventoryMovement:
+      type: object
+      required:
+        - id
+        - operationId
+        - batchId
+        - quantityDelta
+        - unit
+        - quantityAfter
+        - reason
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        operationId:
+          type: string
+          format: uuid
+        batchId:
+          type: string
+          format: uuid
+        quantityDelta:
+          type: number
+        unit:
+          $ref: "#/components/schemas/InventoryUnit"
+        quantityAfter:
+          type: number
+          minimum: 0
+        costDeltaRub:
+          type: [number, "null"]
+          description: Actual value added to or removed from the batch
+        costAfterRub:
+          type: [number, "null"]
+          description: Remaining recorded value after this movement
+        reason:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    OperationReceipt:
+      type: object
+      required:
+        - operationId
+        - idempotencyKey
+        - operationType
+        - replayed
+        - outputs
+        - movements
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        idempotencyKey:
+          type: string
+        operationType:
+          $ref: "#/components/schemas/InventoryOperationType"
+        replayed:
+          type: boolean
+        outputs:
+          type: array
+          items:
+            $ref: "#/components/schemas/InventoryBatch"
+        movements:
+          type: array
+          items:
+            $ref: "#/components/schemas/InventoryMovement"
+    InventoryOperationRecord:
+      type: object
+      required:
+        - id
+        - idempotencyKey
+        - operationType
+        - inputs
+        - result
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        idempotencyKey:
+          type: string
+        operationType:
+          $ref: "#/components/schemas/InventoryOperationType"
+        inputs:
+          type: object
+          additionalProperties: true
+        result:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+    InventoryBatchesResponse:
+      type: array
+      items:
+        $ref: "#/components/schemas/InventoryBatch"
+    InventoryOperationsResponse:
+      type: array
+      items:
+        $ref: "#/components/schemas/InventoryOperationRecord"
+    OwnerInventorySummary:
+      type: object
+      required: [kind, unit, quantity, knownValueRub, unpricedQuantity, batchCount, pricedBatchCount]
+      properties:
+        kind:
+          $ref: "#/components/schemas/InventoryKind"
+        unit:
+          $ref: "#/components/schemas/InventoryUnit"
+        quantity:
+          type: number
+        knownValueRub:
+          type: number
+          description: Value only for batches with recorded costs
+        unpricedQuantity:
+          type: number
+          description: Quantity whose cost has not been recorded
+        batchCount:
+          type: integer
+        pricedBatchCount:
+          type: integer
+    OwnerProductionSummary:
+      type: object
+      required: [sawInputM3, boardOutputM3, packagingOutputM3, sawdustOutputTonnes, pelletInputTonnes, pelletOutputTonnes, pelletEquivalentM3, palletInputM3, palletOutputPieces, boardSharePercent, packagingSharePercent, sawdustSharePercent, sawdustTonnesPerM3, pelletYieldPercent]
+      properties:
+        sawInputM3:
+          type: number
+        boardOutputM3:
+          type: number
+        packagingOutputM3:
+          type: number
+        sawdustOutputTonnes:
+          type: number
+        pelletInputTonnes:
+          type: number
+        pelletOutputTonnes:
+          type: number
+        pelletEquivalentM3:
+          type: number
+          description: Pellet output converted to sawdust-equivalent cubic metres where the source coefficient is known
+        palletInputM3:
+          type: number
+        palletOutputPieces:
+          type: number
+        boardSharePercent:
+          type: [number, "null"]
+        packagingSharePercent:
+          type: [number, "null"]
+        sawdustSharePercent:
+          type: [number, "null"]
+        sawdustTonnesPerM3:
+          type: [number, "null"]
+        pelletYieldPercent:
+          type: [number, "null"]
+    OwnerCostSummary:
+      type: object
+      required: [currentStockValueRub, activeBatchCount, pricedBatchCount, unpricedBatchCount, recordedMaterialsCostRub, recordedLaborCostRub, operationsMissingCostCount]
+      properties:
+        currentStockValueRub:
+          type: number
+          description: Sum of current batch values with recorded costs
+        activeBatchCount:
+          type: integer
+        pricedBatchCount:
+          type: integer
+        unpricedBatchCount:
+          type: integer
+        recordedMaterialsCostRub:
+          type: number
+        recordedLaborCostRub:
+          type: number
+        operationsMissingCostCount:
+          type: integer
+          description: Production operations with at least one unrecorded additional cost
+    OwnerSummary:
+      type: object
+      required: [inventory, production, costs, updatedAt]
+      properties:
+        inventory:
+          type: array
+          items:
+            $ref: "#/components/schemas/OwnerInventorySummary"
+        production:
+          $ref: "#/components/schemas/OwnerProductionSummary"
+        costs:
+          $ref: "#/components/schemas/OwnerCostSummary"
+        updatedAt:
+          type: string
+          format: date-time
+    BusinessCustomerInput:
+      type: object
+      required: [inn, legalName]
+      properties:
+        inn:
+          type: string
+          minLength: 10
+          maxLength: 12
+        kpp:
+          type: string
+          maxLength: 9
+        legalName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        legalAddress:
+          type: string
+          maxLength: 300
+    BusinessCustomer:
+      allOf:
+        - $ref: "#/components/schemas/BusinessCustomerInput"
+        - type: object
+          required: [id, kpp, legalAddress, createdAt, updatedAt]
+          properties:
+            id:
+              type: string
+              format: uuid
+            kpp:
+              type: string
+            legalAddress:
+              type: string
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+    BusinessInvoiceLineInput:
+      type: object
+      required: [description, unit, quantity, unitPriceRub]
+      properties:
+        description:
+          type: string
+          minLength: 1
+          maxLength: 300
+        unit:
+          type: string
+          minLength: 1
+          maxLength: 20
+        quantity:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1000000
+          multipleOf: 0.000001
+        unitPriceRub:
+          type: number
+          minimum: 0
+          maximum: 1000000000
+          multipleOf: 0.01
+    BusinessInvoiceLine:
+      allOf:
+        - $ref: "#/components/schemas/BusinessInvoiceLineInput"
+        - type: object
+          required: [lineTotalRub]
+          properties:
+            lineTotalRub:
+              type: number
+              minimum: 0
+    BusinessInvoiceInput:
+      type: object
+      required: [idempotencyKey, customer, invoiceDate, lines, vatMode]
+      properties:
+        idempotencyKey:
+          type: string
+          minLength: 8
+          maxLength: 100
+        customer:
+          $ref: "#/components/schemas/BusinessCustomerInput"
+        invoiceDate:
+          type: string
+          format: date
+        dueDate:
+          type: [string, "null"]
+          format: date
+        orderCode:
+          type: [string, "null"]
+          maxLength: 40
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/BusinessInvoiceLineInput"
+        vatMode:
+          type: string
+          enum: [none, included, added]
+        vatRatePercent:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 100
+    BusinessInvoice:
+      type: object
+      required: [id, invoiceNumber, invoiceDate, dueDate, orderCode, customer, lines, subtotalRub, vatMode, vatRatePercent, vatAmountRub, totalRub, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        invoiceNumber:
+          type: string
+        invoiceDate:
+          type: string
+          format: date
+        dueDate:
+          type: [string, "null"]
+          format: date
+        orderCode:
+          type: [string, "null"]
+        customer:
+          $ref: "#/components/schemas/BusinessCustomer"
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/BusinessInvoiceLine"
+        subtotalRub:
+          type: number
+          minimum: 0
+        vatMode:
+          type: string
+          enum: [none, included, added]
+        vatRatePercent:
+          type: [number, "null"]
+        vatAmountRub:
+          type: number
+          minimum: 0
+        totalRub:
+          type: number
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+    BusinessCustomersResponse:
+      type: array
+      items:
+        $ref: "#/components/schemas/BusinessCustomer"
+    BusinessInvoicesResponse:
+      type: array
+      items:
+        $ref: "#/components/schemas/BusinessInvoice"
+    ErrorResponse:
+      type: object
+      required: [error]
       properties:
         error:
           type: string
+

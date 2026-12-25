@@ -22,4 +22,7 @@ export interface OsmkdvizhMember {
   membershipId: string | null;
   /** @minimum 0 */
   freezeDaysLeft: number;
+  /** @nullable */
+  lastVisitAt: Date | null;
+  createdAt: Date;
 }

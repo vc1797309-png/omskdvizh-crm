@@ -23,6 +23,7 @@ import {
   CancelOsmkdvizhStudentBookingParams,
   CancelOsmkdvizhStudentBookingResponse,
   GetOsmkdvizhStudentProfileResponse,
+  GetOsmkdvizhStudentQrResponse,
   GetOsmkdvizhStudentScheduleResponse,
   GetOsmkdvizhStudentSessionResponse,
   HandleOsmkdvizhTelegramWebhookBody,
@@ -41,6 +42,7 @@ import {
   cancelStudentBooking,
   createStudentTrialRequest,
   getStudentProfile,
+  getStudentQrPass,
   getStudentSchedule,
   requestStudentFreeze,
 } from "../lib/omskdvizh-student-service";
@@ -232,9 +234,19 @@ router.get("/omskdvizh/student/profile", async (req, res): Promise<void> => {
   }
 });
 
+router.get("/omskdvizh/student/qr", async (req, res): Promise<void> => {
+  try {
+    const pass = await getStudentQrPass(getStudentIdentity(req));
+    res.json(GetOsmkdvizhStudentQrResponse.parse(pass));
+  } catch (error) {
+    reportError(req, res, error);
+  }
+});
+
 router.get("/omskdvizh/student/schedule", async (req, res): Promise<void> => {
   try {
-    const result = await getStudentSchedule(getStudentIdentity(req));
+    const identity = studentSessionFromRequest(req);
+    const result = await getStudentSchedule(identity ?? undefined);
     res.json(GetOsmkdvizhStudentScheduleResponse.parse(result));
   } catch (error) {
     reportError(req, res, error);

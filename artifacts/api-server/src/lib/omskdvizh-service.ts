@@ -9,6 +9,7 @@ import {
   omskdvizhMembersTable,
   omskdvizhMembershipsTable,
   omskdvizhStudiosTable,
+  omskdvizhTrialRequestsTable,
 } from "@workspace/db";
 import type { Request } from "express";
 
@@ -321,7 +322,7 @@ async function seedInitialState(): Promise<void> {
 
 export async function getOsmkdvizhState() {
   await seedInitialState();
-  const [members, memberships, studios, classes, bookings, freezes] =
+  const [members, memberships, studios, classes, bookings, freezes, trials] =
     await Promise.all([
       db.select().from(omskdvizhMembersTable).orderBy(asc(omskdvizhMembersTable.createdAt)),
       db.select().from(omskdvizhMembershipsTable).orderBy(desc(omskdvizhMembershipsTable.createdAt)),
@@ -329,6 +330,7 @@ export async function getOsmkdvizhState() {
       db.select().from(omskdvizhClassesTable).orderBy(asc(omskdvizhClassesTable.startsAt)),
       db.select().from(omskdvizhBookingsTable).orderBy(asc(omskdvizhBookingsTable.createdAt)),
       db.select().from(omskdvizhFreezeRequestsTable).orderBy(desc(omskdvizhFreezeRequestsTable.requestedAt)),
+      db.select().from(omskdvizhTrialRequestsTable).orderBy(desc(omskdvizhTrialRequestsTable.createdAt)).limit(100),
     ]);
 
   const currentMembership = new Map<string, (typeof memberships)[number]>();
@@ -352,8 +354,11 @@ export async function getOsmkdvizhState() {
       branch: member.branchName,
       membershipId: membership?.id ?? null,
       freezeDaysLeft: membership?.freezeDaysLeft ?? 0,
+      lastVisitAt: member.lastVisitAt?.toISOString() ?? null,
+      createdAt: member.createdAt.toISOString(),
     };
   });
+  const classesById = new Map(classes.map((studioClass) => [studioClass.id, studioClass]));
   const mappedBookings = bookings.map((booking) => ({
     id: booking.id,
     classId: booking.classId,
@@ -425,6 +430,21 @@ export async function getOsmkdvizhState() {
       date: timestampToOmskDate(request.requestedAt),
       status: request.status as "pending" | "approved" | "rejected",
     })),
+    trialRequests: trials.flatMap((request) => {
+      const studioClass = classesById.get(request.classId);
+      if (!studioClass) return [];
+      return [{
+        id: request.id,
+        classId: request.classId,
+        studentName: request.displayName,
+        phone: request.phone,
+        classTitle: studioClass.title,
+        startsAt: studioClass.startsAt.toISOString(),
+        requestedAt: request.createdAt.toISOString(),
+        provider: request.provider as "telegram" | "vk",
+        status: request.status as "pending" | "contacted" | "closed",
+      }];
+    }),
   };
 }
 
@@ -765,7 +785,10 @@ async function markAttendance(
 ) {
   return db.transaction(async (tx) => {
     const [studioClass] = await tx
-      .select({ id: omskdvizhClassesTable.id })
+      .select({
+        id: omskdvizhClassesTable.id,
+        capacity: omskdvizhClassesTable.capacity,
+      })
       .from(omskdvizhClassesTable)
       .where(eq(omskdvizhClassesTable.id, classId))
       .for("update");
@@ -782,14 +805,11 @@ async function markAttendance(
         ),
       )
       .for("update");
-    if (!booking) {
-      throw new OsmkdvizhServiceError("Запись ученика на занятие не найдена.", 404);
-    }
     const [membership] = await tx
       .select()
       .from(omskdvizhMembershipsTable)
       .where(
-        booking.membershipId
+        booking?.membershipId
           ? eq(omskdvizhMembershipsTable.id, booking.membershipId)
           : and(
               eq(omskdvizhMembershipsTable.memberId, memberId),
@@ -800,7 +820,7 @@ async function markAttendance(
       .orderBy(desc(omskdvizhMembershipsTable.createdAt))
       .limit(1)
       .for("update");
-    if (booking.status === status) {
+    if (booking?.status === status) {
       return {
         classId,
         memberId,
@@ -809,11 +829,39 @@ async function markAttendance(
         replayed: true,
       };
     }
-    if (booking.status !== "booked") {
+    if (
+      booking &&
+      booking.status !== "booked" &&
+      booking.status !== "cancelled"
+    ) {
       throw new OsmkdvizhServiceError(
         "Запись уже переведена в итоговый статус.",
         409,
       );
+    }
+    const isWalkIn = !booking || booking.status === "cancelled";
+    if (isWalkIn && status !== "attended") {
+      throw new OsmkdvizhServiceError(
+        "Отметить пропуск можно только для записанного ученика.",
+        409,
+      );
+    }
+    if (isWalkIn) {
+      const [activeCount] = await tx
+        .select({ total: sql<number>`count(*)::int` })
+        .from(omskdvizhBookingsTable)
+        .where(
+          and(
+            eq(omskdvizhBookingsTable.classId, classId),
+            sql`${omskdvizhBookingsTable.status} IN ('booked', 'attended')`,
+          ),
+        );
+      if ((activeCount?.total ?? 0) >= studioClass.capacity) {
+        throw new OsmkdvizhServiceError(
+          "В группе больше нет свободных мест.",
+          409,
+        );
+      }
     }
     if (
       !membership ||
@@ -855,10 +903,20 @@ async function markAttendance(
         .set({ lastVisitAt: new Date() })
         .where(eq(omskdvizhMembersTable.id, memberId));
     }
-    await tx
-      .update(omskdvizhBookingsTable)
-      .set({ status, waitlistPosition: null })
-      .where(eq(omskdvizhBookingsTable.id, booking.id));
+    if (booking) {
+      await tx
+        .update(omskdvizhBookingsTable)
+        .set({ status, waitlistPosition: null })
+        .where(eq(omskdvizhBookingsTable.id, booking.id));
+    } else {
+      await tx.insert(omskdvizhBookingsTable).values({
+        classId,
+        memberId,
+        membershipId: membership.id,
+        status,
+        waitlistPosition: null,
+      });
+    }
     return { classId, memberId, status, remaining, replayed: false };
   });
 }

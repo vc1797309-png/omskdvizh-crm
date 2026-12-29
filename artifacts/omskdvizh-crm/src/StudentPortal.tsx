@@ -87,6 +87,7 @@ export function StudentPortal() {
   const freeze = useRequestOsmkdvizhStudentFreeze();
   const trial = useRequestOsmkdvizhTrial();
   const [phone, setPhone] = useState('');
+  const [telegramBridgeReady, setTelegramBridgeReady] = useState(() => Boolean(window.Telegram?.WebApp));
   const [freezeDays, setFreezeDays] = useState('7');
   const [branchFilter, setBranchFilter] = useState('Все филиалы');
   const [directionFilter, setDirectionFilter] = useState('Все направления');
@@ -112,6 +113,13 @@ export function StudentPortal() {
   const identityFingerprint = isAuthenticated
     ? `${session.data?.provider ?? 'provider'}:${session.data?.username ?? ''}:${session.data?.displayName ?? ''}`
     : '';
+
+  useEffect(() => {
+    const handleTelegramBridgeReady = () => setTelegramBridgeReady(true);
+    window.addEventListener('omskdvizh:telegram-web-app-ready', handleTelegramBridgeReady);
+    if (window.Telegram?.WebApp) handleTelegramBridgeReady();
+    return () => window.removeEventListener('omskdvizh:telegram-web-app-ready', handleTelegramBridgeReady);
+  }, []);
 
   useEffect(() => {
     window.Telegram?.WebApp?.ready?.();
@@ -141,7 +149,7 @@ export function StudentPortal() {
         onError: (reason) => setError(errorLabel(reason)),
       });
     }
-  }, [client, databaseEnabled, hasVkSignature, isAuthenticated, telegramAvailable, telegramInitData, vkAvailable, vkLaunchParams]);
+  }, [client, databaseEnabled, hasVkSignature, isAuthenticated, telegramAvailable, telegramBridgeReady, telegramInitData, vkAvailable, vkLaunchParams]);
 
   useEffect(() => {
     if (previousIdentity.current && previousIdentity.current !== identityFingerprint) {

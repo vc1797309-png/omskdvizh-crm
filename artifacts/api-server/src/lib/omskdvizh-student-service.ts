@@ -146,7 +146,10 @@ export async function getStudentSchedule(identity?: StudentSessionClaims) {
     db.select().from(omskdvizhStudiosTable),
   ]);
   const classIds = classes.map((studioClass) => studioClass.id);
-  const [bookingStats, ownBookings] = classIds.length
+  const bookingResults: [
+    Array<{ classId: string; status: string; total: number }>,
+    Array<typeof omskdvizhBookingsTable.$inferSelect>,
+  ] = classIds.length
     ? await Promise.all([
         db
           .select({
@@ -179,6 +182,7 @@ export async function getStudentSchedule(identity?: StudentSessionClaims) {
           : Promise.resolve([]),
       ])
     : [[], []];
+  const [bookingStats, ownBookings] = bookingResults;
   const studiosById = new Map(studios.map((studio) => [studio.id, studio]));
   return {
     classes: classes.map((studioClass) => {
